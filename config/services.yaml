@@ -1,20 +1,69 @@
-# This file is the entry point to configure your own services.
-# Files in the packages/ subdirectory configure your dependencies.
+# This file is the entry point to configure your own services and load the default configuration.
+# If you want to remove a service, deprecate it, or change its class, you can apply the changes here.
+#
+# If you are *not* using the default services.yaml file in your package, you *must* pass an
+# empty array to the $this->load() method in your Kernel class:
+#
+#     public function registerBundles(): iterable
+#     {
+#         return [
+#             new Acme\Bundle\AppBundle\AcmeAppBundle(),
+#         ];
+#     }
+#
+#     public function registerContainerConfiguration(LoaderInterface $loader): void
+#     {
+#         $loader->load(__DIR__.'/services.yaml');
+#     }
 
-# Put parameters here that don't need to change on each machine where the app is deployed
-# https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+    audit.capture_2xx_enabled: false
+    audit.capture_2xx_routes: []
+    audit.max_body_size: 5000
 
 services:
-    # default configuration for services in *this* file
     _defaults:
         autowire: true      # Automatically injects dependencies in your services.
         autoconfigure: true # Automatically registers your services as commands, event subscribers, etc.
 
-    # makes classes in src/ available to be used as services
+    # Makes classes in src/ available to be used as services
     # this creates a service per class whose id is the fully-qualified class name
     App\:
         resource: '../src/'
+        exclude:
+            - '../src/DependencyInjection/'
+            - '../src/Entity/'
+            - '../src/Kernel.php'
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
+
+    # Configuration du service de notification
+    App\Service\NotificationService:
+        arguments:
+            $sandboxMode: true  # Mode sandbox activé par défaut
+            $sandboxEmail: 'test@sama.local'  # Email de test
+    
+    # Configuration du listener d'audit Doctrine
+    App\EventListener\DoctrineAuditListener:
+        tags:
+            - { name: doctrine.event_listener, event: postPersist, method: postPersist }
+            - { name: doctrine.event_listener, event: postUpdate, method: postUpdate }
+            - { name: doctrine.event_listener, event: postRemove, method: postRemove }
+        public: true
+
+    # Configuration du listener d'audit HTTP/sécurité
+    App\EventListener\AuditListener:
+        arguments:
+            $capture2xxEnabled: '%audit.capture_2xx_enabled%'
+            $capture2xxRoutes: '%audit.capture_2xx_routes%'
+            $maxBodySize: '%audit.max_body_size%'
+    
+    # Configuration du service d'audit (public pour les tests)
+    App\Service\AuditService:
+        public: true
+
+    # CORS listener for preflight requests
+    App\EventListener\CorsListener:
+        tags:
+            - { name: kernel.event_listener, event: kernel.request, priority: 1000 }

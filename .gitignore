@@ -1,4 +1,3 @@
-
 ###> symfony/framework-bundle ###
 /.env.local
 /.env.local.php
@@ -9,12 +8,63 @@
 /vendor/
 ###< symfony/framework-bundle ###
 
-###> phpunit/phpunit ###
-/phpunit.xml
-/.phpunit.cache/
-###< phpunit/phpunit ###
-
 ###> symfony/asset-mapper ###
 /public/assets/
 /assets/vendor/
 ###< symfony/asset-mapper ###
+
+###> lexik/jwt-authentication-bundle ###
+/config/jwt/*.pem
+###< lexik/jwt-authentication-bundle ###
+
+###> Uploads ###
+/public/uploads/
+/public/uploads/**
+###< Uploads ###
+
+###> IDE ###
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+###< IDE ###
+
+###> OS ###
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+###< OS ###
+
+###> Logs ###
+*.log
+/var/log/
+###< Logs ###
+
+###> Temporary files ###
+*.tmp
+*.temp
+.cache/
+###< Temporary files ###
+
+###> Database ###
+*.sqlite
+*.db
+###< Database ###
+
+###> Composer ###
+composer.phar
+###< Composer ###
+
+###> Node.js ###
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.npm
+.yarn-integrity
+###< Node.js ###

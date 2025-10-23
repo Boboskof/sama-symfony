@@ -1,0 +1,28 @@
+api_platform:
+  defaults:
+    normalization_context:
+      groups: ['read']
+      enable_max_depth: true
+    denormalization_context:
+      groups: ['write']
+    openapi_context:
+      components:
+        securitySchemes:
+          bearerAuth:
+            type: http
+            scheme: bearer
+            bearerFormat: JWT
+            description: "JWT Authorization header using the Bearer scheme. Example: \"Authorization: Bearer {token}\""
+      security:
+        - bearerAuth: []
+  swagger:
+    api_keys:
+      JWT:
+        name: Authorization
+        type: header
+  openapi:
+    swagger_ui_extra_configuration:
+      persistAuthorization: true
+
+# Les filtres sont maintenant configurés directement sur les entités avec #[ApiFilter]
+# Plus besoin de services de filtres personnalisés

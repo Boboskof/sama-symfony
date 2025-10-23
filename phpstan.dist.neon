@@ -1,0 +1,49 @@
+# phpstan.dist.neon
+includes:
+  - vendor/phpstan/phpstan-symfony/extension.neon
+  - vendor/phpstan/phpstan-doctrine/extension.neon
+  - vendor/phpstan/phpstan-doctrine/rules.neon
+
+parameters:
+  # Niveau par défaut (monte progressivement jusqu'à "max")
+  level: 7
+
+  # Répertoires à analyser
+  paths:
+    - src
+    - tests
+
+  # Autoload/boot
+  bootstrapFiles:
+    - vendor/autoload.php
+
+  # Chemins à ignorer (fichiers générés, vendor, caches…)
+  excludePaths:
+    analyse:
+      - %currentWorkingDirectory%/var/*
+      - %currentWorkingDirectory%/vendor/*
+      - %currentWorkingDirectory%/migrations/*    # ignore les migrations
+      - %currentWorkingDirectory%/src/Kernel.php  # (optionnel si faux positifs)
+      - %currentWorkingDirectory%/src/**/__generated__/*
+
+  # Réduit le bruit au début; tu pourras durcir ensuite
+  reportUnmatchedIgnoredErrors: false
+  checkMissingVarTagTypehint: false
+  checkGenericClassInNonGenericObjectType: false
+  treatPhpDocTypesAsCertain: false
+  checkMissingCallableSignature: false
+
+  # Spécifique Symfony (container pour meilleure résolution)
+  symfony:
+    container_xml_path: var/cache/dev/App_KernelDevDebugContainer.xml
+    # Pour les tests, lance une analyse séparée avec le container de test si besoin:
+    # test_container_xml_path: var/cache/test/App_KernelTestDebugContainer.xml
+
+  # Spécifique Doctrine
+  doctrine:
+    analysis:
+      inspect_private_properties: true
+      infer_types_from_doctrine_metadata: true
+
+  # Mémoire (utile pour gros projets)
+  memoryLimit: 1024M
