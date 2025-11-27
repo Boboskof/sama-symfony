@@ -14,7 +14,7 @@ final class Version20251021115437 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'Renommage des champs actif en valide (couvertures), disponible (medecins) et active (mutuelles) pour améliorer la cohérence du vocabulaire';
     }
 
     public function up(Schema $schema): void

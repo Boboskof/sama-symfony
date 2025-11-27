@@ -4,7 +4,7 @@ namespace App\Enum;
 
 /**
  * Types de communications médicales
- * 
+ *
  * Définit les différents types de communications qui peuvent être envoyées
  * aux patients dans le cadre de leur suivi médical.
  */
@@ -19,4 +19,5 @@ enum TypeCommunication: string
     case CONVOCATION = 'CONVOCATION';
     case RELANCE_PAIEMENT = 'RELANCE_PAIEMENT';
     case INFORMATIONS_GENERALES = 'INFORMATIONS_GENERALES';
+    case COMPTE_RENDU_DISPONIBLE = 'COMPTE_RENDU_DISPONIBLE';
 }

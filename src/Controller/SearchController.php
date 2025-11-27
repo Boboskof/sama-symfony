@@ -40,7 +40,8 @@ class SearchController extends AbstractController
      */
     public function __construct(
         private SearchService $searchService
-    ) {}
+    ) {
+    }
 
     /**
      * Effectuer une recherche globale
@@ -64,7 +65,7 @@ class SearchController extends AbstractController
     public function search(Request $request): JsonResponse
     {
         $query = $request->query->get('q', '');
-        
+
         if (empty($query) || strlen($query) < 2) {
             return $this->json([
                 'error' => 'Terme de recherche requis (minimum 2 caractères)',
@@ -84,7 +85,7 @@ class SearchController extends AbstractController
         ];
 
         // Nettoyer les filtres
-        $filters = array_filter($filters, fn($value) => !empty($value));
+        $filters = array_filter($filters, fn ($value) => !empty($value));
 
         // Paramètres de pagination
         $limit = min(50, max(1, (int) $request->query->get('limit', 10)));
@@ -121,7 +122,7 @@ class SearchController extends AbstractController
     public function quickSearch(Request $request): JsonResponse
     {
         $query = $request->query->get('q', '');
-        
+
         if (empty($query) || strlen($query) < 2) {
             return $this->json([
                 'query' => $query,
@@ -164,7 +165,7 @@ class SearchController extends AbstractController
     public function searchInCategory(string $category, Request $request): JsonResponse
     {
         $query = $request->query->get('q', '');
-        
+
         if (empty($query) || strlen($query) < 2) {
             return $this->json([
                 'error' => 'Terme de recherche requis (minimum 2 caractères)',
@@ -213,7 +214,7 @@ class SearchController extends AbstractController
         }
 
         // Nettoyer les filtres
-        $filters = array_filter($filters, fn($value) => !empty($value));
+        $filters = array_filter($filters, fn ($value) => !empty($value));
 
         // Paramètres de pagination
         $limit = min(50, max(1, (int) $request->query->get('limit', 25)));
@@ -397,4 +398,3 @@ class SearchController extends AbstractController
         }
     }
 }
-

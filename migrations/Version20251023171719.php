@@ -14,7 +14,7 @@ final class Version20251023171719 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'Rendre les champs prenom, nom et date_naissance optionnels dans la table patients';
     }
 
     public function up(Schema $schema): void

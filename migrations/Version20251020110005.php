@@ -14,7 +14,7 @@ final class Version20251020110005 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'Ajout du champ updated_at et renommage de path en file_name dans la table documents';
     }
 
     public function up(Schema $schema): void

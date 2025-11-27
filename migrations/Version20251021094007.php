@@ -14,7 +14,7 @@ final class Version20251021094007 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'Création de la table mutuelles et refactorisation de la table couvertures pour utiliser une relation avec mutuelles au lieu du champ organisme';
     }
 
     public function up(Schema $schema): void

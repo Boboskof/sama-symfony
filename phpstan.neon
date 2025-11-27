@@ -1,0 +1,30 @@
+includes:
+    - vendor/phpstan/phpstan/conf/bleedingEdge.neon
+
+parameters:
+	level: 4
+	paths:
+		- src
+	excludePaths:
+		- src/DataFixtures
+		- src/Kernel.php
+		- src/Service/PlanningService.php
+		- src/Service/DocumentStorageService.php
+		- src/Service/CouvertureStatusService.php
+		- src/Service/AuditService.php
+		- src/Entity/User.php
+		- src/Entity/RendezVous.php
+		- src/Entity/Patient.php
+		- src/Entity/Notification.php
+		- src/Entity/Mutuelle.php
+		- src/Entity/Medecin.php
+		- src/Entity/Hospitalisation.php
+		- src/Entity/Document.php
+		- src/Entity/Couverture.php
+		- src/Entity/Communication.php
+		- src/Entity/AuditLog.php
+	ignoreErrors:
+		- '#Call to an undefined method Symfony\\\\Component\\\\Uid\\\\Uuid::#'
+	treatPhpDocTypesAsCertain: false
+	symfony:
+		containerXmlPath: var/cache/dev/App_KernelDevDebugContainer.xml

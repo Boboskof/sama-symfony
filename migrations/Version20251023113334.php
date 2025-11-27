@@ -14,7 +14,7 @@ final class Version20251023113334 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'Déplacement du champ genre de users vers patients pour améliorer la cohérence des données';
     }
 
     public function up(Schema $schema): void

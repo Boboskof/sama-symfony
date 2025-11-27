@@ -5,6 +5,11 @@ api_platform:
       enable_max_depth: true
     denormalization_context:
       groups: ['write']
+    pagination_enabled: true
+    pagination_client_enabled: true
+    pagination_items_per_page: 30
+    pagination_client_items_per_page: true
+    pagination_maximum_items_per_page: 100
     openapi_context:
       components:
         securitySchemes:

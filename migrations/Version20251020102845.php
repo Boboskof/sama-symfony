@@ -14,7 +14,7 @@ final class Version20251020102845 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'Refactorisation du système de rôles : création des tables roles et user_roles, modification de la relation medecins/users, ajout de created_by_id aux patients';
     }
 
     public function up(Schema $schema): void

@@ -2,37 +2,37 @@
 
 namespace App\Entity;
 
+use ApiPlatform\Doctrine\Orm\Filter\BooleanFilter;
+use ApiPlatform\Doctrine\Orm\Filter\OrderFilter;
+use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
+use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\ApiResource;
+use ApiPlatform\Metadata\Delete;
+use ApiPlatform\Metadata\Get;
+use ApiPlatform\Metadata\GetCollection;
+use ApiPlatform\Metadata\Patch;
+use ApiPlatform\Metadata\Post;
 use App\Repository\MutuelleRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
-use Symfony\Component\Uid\Uuid;
-use ApiPlatform\Metadata\ApiResource;
-use ApiPlatform\Metadata\ApiFilter;
-use ApiPlatform\Metadata\GetCollection;
-use ApiPlatform\Metadata\Get;
-use ApiPlatform\Metadata\Post;
-use ApiPlatform\Metadata\Patch;
-use ApiPlatform\Metadata\Delete;
-use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
-use ApiPlatform\Doctrine\Orm\Filter\OrderFilter;
-use ApiPlatform\Doctrine\Orm\Filter\BooleanFilter;
 use Symfony\Component\Serializer\Annotation\Groups;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * Entité Mutuelle - Gestion des organismes de couverture sociale
- * 
+ *
  * Cette entité représente les mutuelles et organismes de couverture sociale
  * français (AMO, AMC, CSS, AUTRE). Elle permet la sélection contrôlée des
  * organismes lors de la création des couvertures patients, évitant les erreurs
  * de saisie et standardisant les données.
- * 
+ *
  * Types disponibles :
  * - AMO : Assurance Maladie Obligatoire (CPAM, MSA, etc.)
  * - AMC : Assurance Maladie Complémentaire (MGEN, Harmonie, etc.)
  * - CSS : Couverture Sociale Spécifique (AAH, RSA, etc.)
  * - AUTRE : Autres cas particuliers (CMU-C, AME, etc.)
- * 
+ *
  * @author Borys web5
  * @version 1.0
  */
@@ -61,12 +61,12 @@ class Mutuelle
     #[ORM\Column(type: 'uuid', unique: true)]
     #[ORM\GeneratedValue(strategy: 'CUSTOM')]
     #[ORM\CustomIdGenerator(class: 'doctrine.uuid_generator')]
-    #[Groups(['mutuelle:read'])]
+    #[Groups(['mutuelle:read', 'couverture:read', 'patient:read'])]
     private ?Uuid $id = null;
 
     /** @var string Nom complet de la mutuelle/organisme */
     #[ORM\Column(length: 120)]
-    #[Groups(['mutuelle:read', 'mutuelle:write'])]
+    #[Groups(['mutuelle:read', 'mutuelle:write', 'couverture:read', 'patient:read'])]
     private string $nom;
 
 
@@ -98,25 +98,59 @@ class Mutuelle
     }
 
     // Getters/setters
-    public function getId(): ?Uuid { return $this->id; }
+    public function getId(): ?Uuid
+    {
+        return $this->id;
+    }
 
-    public function getNom(): string { return $this->nom; }
-    public function setNom(string $nom): self { $this->nom = $nom; return $this; }
+    public function getNom(): string
+    {
+        return $this->nom;
+    }
+    public function setNom(string $nom): self
+    {
+        $this->nom = $nom;
+        return $this;
+    }
 
 
 
 
-    public function isActive(): bool { return $this->active; }
-    public function setActive(bool $active): self { $this->active = $active; return $this; }
+    public function isActive(): bool
+    {
+        return $this->active;
+    }
+    public function setActive(bool $active): self
+    {
+        $this->active = $active;
+        return $this;
+    }
 
-    public function isUserCreated(): bool { return $this->userCreated; }
-    public function setUserCreated(bool $userCreated): self { $this->userCreated = $userCreated; return $this; }
+    public function isUserCreated(): bool
+    {
+        return $this->userCreated;
+    }
+    public function setUserCreated(bool $userCreated): self
+    {
+        $this->userCreated = $userCreated;
+        return $this;
+    }
 
-    public function getCreatedBy(): ?User { return $this->createdBy; }
-    public function setCreatedBy(?User $createdBy): self { $this->createdBy = $createdBy; return $this; }
+    public function getCreatedBy(): ?User
+    {
+        return $this->createdBy;
+    }
+    public function setCreatedBy(?User $createdBy): self
+    {
+        $this->createdBy = $createdBy;
+        return $this;
+    }
 
     // Relations inverses
-    public function getCouvertures(): Collection { return $this->couvertures; }
+    public function getCouvertures(): Collection
+    {
+        return $this->couvertures;
+    }
 
     public function addCouverture(Couverture $couverture): self
     {
@@ -129,11 +163,9 @@ class Mutuelle
 
     public function removeCouverture(Couverture $couverture): self
     {
-        if ($this->couvertures->removeElement($couverture)) {
-            if ($couverture->getMutuelle() === $this) {
-                $couverture->setMutuelle(null);
-            }
-        }
+        // Retire simplement la couverture de la collection locale.
+        // Ne pas appeler setMutuelle(null) pour éviter un type null non autorisé.
+        $this->couvertures->removeElement($couverture);
         return $this;
     }
 

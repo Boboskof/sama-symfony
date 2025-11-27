@@ -8,7 +8,6 @@ use App\Service\AuditService;
 use Doctrine\ORM\Event\PostPersistEventArgs;
 use Doctrine\ORM\Event\PostRemoveEventArgs;
 use Doctrine\ORM\Event\PostUpdateEventArgs;
-use Doctrine\ORM\Events;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 
 /**
@@ -25,14 +24,14 @@ class DoctrineAuditListener
     /** @var array Entités à exclure de l'audit */
     private const EXCLUDED_ENTITIES = [
         AuditLog::class,
-        'App\Entity\Session',
-        'App\Entity\Cache',
     ];
 
     public function __construct(
         private AuditService $auditService,
-        private TokenStorageInterface $tokenStorage
-    ) {}
+        private TokenStorageInterface $tokenStorage,
+        private bool $auditEnabled = true
+    ) {
+    }
 
     /**
      * Gestionnaire pour l'événement postPersist (création d'entité)
@@ -42,26 +41,23 @@ class DoctrineAuditListener
      */
     public function postPersist(PostPersistEventArgs $args): void
     {
-        $entity = $args->getObject();
-
-        // Vérifier si l'entité doit être auditée
-        if (!$this->shouldAuditEntity($entity)) {
+        if (!$this->shouldProcess($args->getObject())) {
             return;
         }
 
         try {
-            $user = $this->getCurrentUser();
+            $entity = $args->getObject();
             $this->auditService->logAction(
-                $user,
+                $this->getCurrentUser(),
                 'CREATE',
                 $entity::class,
                 $this->getEntityId($entity),
-                null, // Pas de données avant pour une création
+                null,
                 $this->createEntitySnapshot($entity),
-                'Entité créée'
+                'Entité créée',
+                $this->buildPatientMetadata($entity)
             );
         } catch (\Exception $e) {
-            // Logger l'erreur mais ne pas interrompre le processus principal
             error_log('Erreur audit postPersist: ' . $e->getMessage());
         }
     }
@@ -74,15 +70,12 @@ class DoctrineAuditListener
      */
     public function postUpdate(PostUpdateEventArgs $args): void
     {
-        $entity = $args->getObject();
-
-        // Vérifier si l'entité doit être auditée
-        if (!$this->shouldAuditEntity($entity)) {
+        if (!$this->shouldProcess($args->getObject())) {
             return;
         }
 
         try {
-            $user = $this->getCurrentUser();
+            $entity = $args->getObject();
             $changeSet = $args->getObjectManager()->getUnitOfWork()->getEntityChangeSet($entity);
 
             // Créer les snapshots avant/après
@@ -95,17 +88,17 @@ class DoctrineAuditListener
 
             if (!empty($beforeData) || !empty($afterData)) {
                 $this->auditService->logAction(
-                    $user,
+                    $this->getCurrentUser(),
                     'UPDATE',
                     $entity::class,
                     $this->getEntityId($entity),
                     $beforeData,
                     $afterData,
-                    'Entité modifiée'
+                    'Entité modifiée',
+                    $this->buildPatientMetadata($entity)
                 );
             }
         } catch (\Exception $e) {
-            // Logger l'erreur mais ne pas interrompre le processus principalamental
             error_log('Erreur audit postUpdate: ' . $e->getMessage());
         }
     }
@@ -118,47 +111,76 @@ class DoctrineAuditListener
      */
     public function postRemove(PostRemoveEventArgs $args): void
     {
-        $entity = $args->getObject();
-
-        // Vérifier si l'entité doit être auditée
-        if (!$this->shouldAuditEntity($entity)) {
+        if (!$this->shouldProcess($args->getObject())) {
             return;
         }
 
         try {
-            $user = $this->getCurrentUser();
+            $entity = $args->getObject();
             $this->auditService->logAction(
-                $user,
+                $this->getCurrentUser(),
                 'DELETE',
                 $entity::class,
                 $this->getEntityId($entity),
-                $this->createEntitySnapshot($entity), // Données avant suppression
-                null, // Pas de données après pour une suppression
+                $this->createEntitySnapshot($entity),
+                null,
                 'Entité supprimée'
             );
         } catch (\Exception $e) {
-            // Logger l'erreur mais ne pas interrompre le processus principal
             error_log('Erreur audit postRemove: ' . $e->getMessage());
         }
     }
 
     /**
-     * Vérifier si une entité doit être auditée
+     * Vérifier si une entité doit être traitée (audit activé + entité non exclue)
      *
      * @param object $entity Entité à vérifier
      *
      * @return bool True si l'entité doit être auditée
      */
-    private function shouldAuditEntity(object $entity): bool
+    private function shouldProcess(object $entity): bool
     {
-        $entityClass = get_class($entity);
-
-        // Exclure certaines entités
-        if (in_array($entityClass, self::EXCLUDED_ENTITIES)) {
+        if (!$this->auditEnabled) {
             return false;
         }
 
-        return true;
+        $entityClass = get_class($entity);
+        return !in_array($entityClass, self::EXCLUDED_ENTITIES, true);
+    }
+
+    /**
+     * Construire les métadonnées spécifiques pour les entités liées à un Patient
+     *
+     * @param object $entity Entité à analyser
+     *
+     * @return array Métadonnées avec patient_id et patient_name si disponible
+     */
+    private function buildPatientMetadata(object $entity): array
+    {
+        // Si l'entité est un Patient, retourner ses propres métadonnées
+        if ($entity instanceof \App\Entity\Patient) {
+            return [
+                'patient_id' => (string) $this->getEntityId($entity),
+                'patient_name' => trim(($entity->getPrenom() ?? '') . ' ' . ($entity->getNom() ?? ''))
+            ];
+        }
+
+        // Pour les entités qui ont une relation avec Patient, extraire le patient
+        $patient = null;
+        
+        if (method_exists($entity, 'getPatient')) {
+            $patient = $entity->getPatient();
+        }
+
+        if ($patient instanceof \App\Entity\Patient) {
+            $patientName = trim(($patient->getPrenom() ?? '') . ' ' . ($patient->getNom() ?? ''));
+            return [
+                'patient_id' => (string) $this->getEntityId($patient),
+                'patient_name' => $patientName ?: null
+            ];
+        }
+
+        return [];
     }
 
     /**
@@ -216,9 +238,9 @@ class DoctrineAuditListener
 
         // Obtenir les données via les getters
         foreach ($reflection->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
-            if (str_starts_with($method->getName(), 'get') && 
+            if (str_starts_with($method->getName(), 'get') &&
                 $method->getNumberOfParameters() === 0) {
-                
+
                 $propertyName = lcfirst(substr($method->getName(), 3));
 
                 try {
@@ -260,14 +282,24 @@ class DoctrineAuditListener
         }
 
         if (is_object($value)) {
-            // Pour les entités liées, ne garder que l'ID
+            // Pour les entités Patient, inclure aussi prenom et nom pour faciliter l'extraction
+            if ($value instanceof \App\Entity\Patient) {
+                return [
+                    'class' => get_class($value),
+                    'id' => $value->getId(),
+                    'prenom' => $value->getPrenom(),
+                    'nom' => $value->getNom()
+                ];
+            }
+            
+            // Pour les autres entités liées, ne garder que l'ID
             if (method_exists($value, 'getId')) {
                 return [
                     'class' => get_class($value),
                     'id' => $value->getId()
                 ];
             }
-            
+
             // Pour les collections Doctrine, ne pas essayer de les convertir en string
             if ($value instanceof \Doctrine\Common\Collections\Collection) {
                 return [
@@ -276,7 +308,7 @@ class DoctrineAuditListener
                     'type' => 'collection'
                 ];
             }
-            
+
             return [
                 'class' => get_class($value),
                 'value' => method_exists($value, '__toString') ? (string) $value : '[object]'

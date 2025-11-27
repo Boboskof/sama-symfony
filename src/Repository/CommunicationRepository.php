@@ -3,6 +3,9 @@
 namespace App\Repository;
 
 use App\Entity\Communication;
+use App\Enum\CanalCommunication;
+use App\Enum\StatutCommunication;
+use App\Enum\TypeCommunication;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -68,9 +71,9 @@ class CommunicationRepository extends ServiceEntityRepository
     public function countWithFilters(array $filters): int
     {
         $qb = $this->createQueryBuilder('c')
-            ->select('COUNT(c.id)');
+            ->select('COUNT(c.id)')
+            ->leftJoin('c.patient', 'p');
 
-        // Appliquer les mêmes filtres que pour la recherche
         $this->applyFilters($qb, $filters);
 
         return (int) $qb->getQuery()->getSingleScalarResult();
@@ -219,19 +222,40 @@ class CommunicationRepository extends ServiceEntityRepository
                 ->setParameter('patient_id', $filters['patient_id']);
         }
 
+        // Filtrer par créateur (UUID utilisateur)
+        if (!empty($filters['created_by'])) {
+            $qb->andWhere('c.createdBy = :created_by')
+                ->setParameter('created_by', $filters['created_by']);
+        }
+
+        // TYPE - Support string et array avec IN()
         if (!empty($filters['type'])) {
-            $qb->andWhere('c.type = :type')
-                ->setParameter('type', $filters['type']);
+            if (is_array($filters['type'])) {
+                $enums = array_map(fn ($t) => TypeCommunication::from($t), $filters['type']);
+                $qb->andWhere('c.type IN (:types)')->setParameter('types', $enums);
+            } else {
+                $qb->andWhere('c.type = :type')->setParameter('type', TypeCommunication::from($filters['type']));
+            }
         }
 
+        // STATUT - Support string et array avec IN()
         if (!empty($filters['statut'])) {
-            $qb->andWhere('c.statut = :statut')
-                ->setParameter('statut', $filters['statut']);
+            if (is_array($filters['statut'])) {
+                $enums = array_map(fn ($s) => StatutCommunication::from($s), $filters['statut']);
+                $qb->andWhere('c.statut IN (:statuts)')->setParameter('statuts', $enums);
+            } else {
+                $qb->andWhere('c.statut = :statut')->setParameter('statut', StatutCommunication::from($filters['statut']));
+            }
         }
 
+        // CANAL - Support string et array avec IN()
         if (!empty($filters['canal'])) {
-            $qb->andWhere('c.canal = :canal')
-                ->setParameter('canal', $filters['canal']);
+            if (is_array($filters['canal'])) {
+                $enums = array_map(fn ($c) => CanalCommunication::from($c), $filters['canal']);
+                $qb->andWhere('c.canal IN (:canaux)')->setParameter('canaux', $enums);
+            } else {
+                $qb->andWhere('c.canal = :canal')->setParameter('canal', CanalCommunication::from($filters['canal']));
+            }
         }
 
         if (!empty($filters['date_from'])) {
@@ -260,7 +284,7 @@ class CommunicationRepository extends ServiceEntityRepository
         $qb = $this->createQueryBuilder('c')
             ->leftJoin('c.patient', 'p')
             ->addSelect('p');
-        
+
         // Recherche sur les champs principaux
         $qb->where('(
             LOWER(c.sujet) LIKE :query OR 
@@ -311,7 +335,7 @@ class CommunicationRepository extends ServiceEntityRepository
         $qb = $this->createQueryBuilder('c')
             ->select('COUNT(c.id)')
             ->leftJoin('c.patient', 'p');
-        
+
         // Même logique de recherche que dans search()
         $qb->where('(
             LOWER(c.sujet) LIKE :query OR 
@@ -343,5 +367,38 @@ class CommunicationRepository extends ServiceEntityRepository
         }
 
         return (int) $qb->getQuery()->getSingleScalarResult();
+    }
+
+    /**
+     * Communications créées par des utilisateurs ayant un primaryRole donné (ex: ROLE_STAGIAIRE), paginées.
+     *
+     * @return array{items: Communication[], total: int}
+     */
+    public function findByCreatorsPrimaryRole(string $primaryRole, int $page = 1, int $perPage = 25): array
+    {
+        $page = max(1, $page);
+        $perPage = max(1, min(100, $perPage));
+
+        $qb = $this->createQueryBuilder('c')
+            ->leftJoin('c.createdBy', 'u')
+            ->leftJoin('c.patient', 'p')
+            ->leftJoin('c.rendezVous', 'r')
+            ->addSelect('u', 'p', 'r')
+            ->andWhere('u.primaryRole = :role')
+            ->setParameter('role', $primaryRole)
+            ->orderBy('c.createdAt', 'DESC')
+            ->setFirstResult(($page - 1) * $perPage)
+            ->setMaxResults($perPage);
+
+        $paginator = new \Doctrine\ORM\Tools\Pagination\Paginator($qb->getQuery(), fetchJoinCollection: false);
+        $items = [];
+        foreach ($paginator as $row) {
+            $items[] = $row;
+        }
+
+        return [
+            'items' => $items,
+            'total' => count($paginator),
+        ];
     }
 }

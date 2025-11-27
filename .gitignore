@@ -1,4 +1,5 @@
 ###> symfony/framework-bundle ###
+/.env
 /.env.local
 /.env.local.php
 /.env.*.local
@@ -49,6 +50,9 @@ Thumbs.db
 *.tmp
 *.temp
 .cache/
+.phpunit.cache/
+*.zip
+*.tar.gz
 ###< Temporary files ###
 
 ###> Database ###
@@ -68,3 +72,14 @@ yarn-error.log*
 .npm
 .yarn-integrity
 ###< Node.js ###
+
+###> Archives and backups ###
+*.zip
+*.tar.gz
+*.tar
+backups/
+###< Archives and backups ###
+
+###> User files ###
+.user.ini
+###< User files ###

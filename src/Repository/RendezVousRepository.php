@@ -2,12 +2,12 @@
 
 namespace App\Repository;
 
-use App\Entity\RendezVous;
 use App\Entity\Patient;
+use App\Entity\RendezVous;
 use App\Enum\StatutRendezVous;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
-use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\ORM\Tools\Pagination\Paginator;
+use Doctrine\Persistence\ManagerRegistry;
 
 /**
  * @extends ServiceEntityRepository<RendezVous>
@@ -103,10 +103,13 @@ class RendezVousRepository extends ServiceEntityRepository
             ->where('rv.patient = :patient')
             ->andWhere('rv.startAt > :now')
             ->andWhere('rv.statut IN (:statuts)')
-            ->setParameters([
-                'patient' => $patient,
-                'now' => new \DateTime(),
-                'statuts' => [StatutRendezVous::PLANIFIE]
+            ->setParameter('patient', $patient)
+            ->setParameter('now', new \DateTime())
+            ->setParameter('statuts', [
+                StatutRendezVous::PLANIFIE,
+                StatutRendezVous::CONFIRME,
+                StatutRendezVous::ANNULE,
+                StatutRendezVous::ABSENT,
             ])
             ->orderBy('rv.startAt', 'ASC')
             ->setMaxResults($limit)
@@ -121,7 +124,7 @@ class RendezVousRepository extends ServiceEntityRepository
     {
         $startOfDay = new \DateTime();
         $startOfDay->setTime(0, 0, 0);
-        
+
         $endOfDay = new \DateTime();
         $endOfDay->setTime(23, 59, 59);
 
@@ -130,11 +133,9 @@ class RendezVousRepository extends ServiceEntityRepository
             ->addSelect('p')
             ->where('rv.startAt BETWEEN :startOfDay AND :endOfDay')
             ->andWhere('rv.statut = :statut')
-            ->setParameters([
-                'startOfDay' => $startOfDay,
-                'endOfDay' => $endOfDay,
-                'statut' => StatutRendezVous::PLANIFIE
-            ])
+            ->setParameter('startOfDay', $startOfDay)
+            ->setParameter('endOfDay', $endOfDay)
+            ->setParameter('statut', StatutRendezVous::PLANIFIE)
             ->orderBy('rv.startAt', 'ASC')
             ->getQuery()
             ->getResult();
@@ -147,7 +148,7 @@ class RendezVousRepository extends ServiceEntityRepository
     {
         $startOfWeek = clone $date;
         $startOfWeek->modify('monday this week')->setTime(0, 0, 0);
-        
+
         $endOfWeek = clone $date;
         $endOfWeek->modify('sunday this week')->setTime(23, 59, 59);
 
@@ -155,10 +156,8 @@ class RendezVousRepository extends ServiceEntityRepository
             ->leftJoin('rv.patient', 'p')
             ->addSelect('p')
             ->where('rv.startAt BETWEEN :startOfWeek AND :endOfWeek')
-            ->setParameters([
-                'startOfWeek' => $startOfWeek,
-                'endOfWeek' => $endOfWeek
-            ])
+            ->setParameter('startOfWeek', $startOfWeek)
+            ->setParameter('endOfWeek', $endOfWeek)
             ->orderBy('rv.startAt', 'ASC')
             ->getQuery()
             ->getResult();
@@ -177,12 +176,10 @@ class RendezVousRepository extends ServiceEntityRepository
             ->where('rv.patient = :patient')
             ->andWhere('rv.statut = :statut')
             ->andWhere('(rv.startAt < :endAt AND rv.endAt > :startAt)')
-            ->setParameters([
-                'patient' => $patient,
-                'startAt' => $startAt,
-                'endAt' => $endAt,
-                'statut' => StatutRendezVous::PLANIFIE
-            ]);
+            ->setParameter('patient', $patient)
+            ->setParameter('startAt', $startAt)
+            ->setParameter('endAt', $endAt)
+            ->setParameter('statut', StatutRendezVous::PLANIFIE);
 
         if ($excludeRendezVous) {
             $qb->andWhere('rv.id != :excludeId')
@@ -196,7 +193,7 @@ class RendezVousRepository extends ServiceEntityRepository
      * Vérifier les conflits de créneaux pour un praticien
      */
     public function findConflictsForPractitioner(
-        ?string $praticien,
+        ?\App\Entity\Medecin $medecin,
         \DateTimeInterface $startAt,
         \DateTimeInterface $endAt,
         ?RendezVous $excludeRendezVous = null
@@ -204,15 +201,14 @@ class RendezVousRepository extends ServiceEntityRepository
         $qb = $this->createQueryBuilder('rv')
             ->where('rv.statut = :statut')
             ->andWhere('(rv.startAt < :endAt AND rv.endAt > :startAt)')
-            ->setParameters([
-                'startAt' => $startAt,
-                'endAt' => $endAt,
-                'statut' => StatutRendezVous::PLANIFIE
-            ]);
+            ->setParameter('startAt', $startAt)
+            ->setParameter('endAt', $endAt)
+            ->setParameter('statut', StatutRendezVous::PLANIFIE);
 
-        if ($praticien) {
-            $qb->andWhere('rv.medecin IS NULL AND :praticien IS NOT NULL')
-               ->setParameter('praticien', $praticien);
+        // Filtrer par médecin si spécifié
+        if ($medecin) {
+            $qb->andWhere('rv.medecin = :medecin')
+               ->setParameter('medecin', $medecin);
         }
 
         if ($excludeRendezVous) {
@@ -235,10 +231,8 @@ class RendezVousRepository extends ServiceEntityRepository
                 'AVG(TIMESTAMPDIFF(MINUTE, rv.startAt, rv.endAt)) as avg_duration'
             ])
             ->where('rv.startAt BETWEEN :dateDebut AND :dateFin')
-            ->setParameters([
-                'dateDebut' => $dateDebut,
-                'dateFin' => $dateFin
-            ])
+            ->setParameter('dateDebut', $dateDebut)
+            ->setParameter('dateFin', $dateFin)
             ->groupBy('rv.statut');
 
         $results = $qb->getQuery()->getResult();
@@ -254,7 +248,7 @@ class RendezVousRepository extends ServiceEntityRepository
         foreach ($results as $result) {
             $count = (int) $result['count'];
             $stats['total'] += $count;
-            
+
             switch ($result['statut']) {
                 case StatutRendezVous::PLANIFIE:
                     $stats['planifies'] = $count;
@@ -290,11 +284,9 @@ class RendezVousRepository extends ServiceEntityRepository
             ->where('rv.startAt BETWEEN :now AND :reminderTime')
             ->andWhere('rv.statut = :statut')
             ->andWhere('rv.reminderSent = false OR rv.reminderSent IS NULL')
-            ->setParameters([
-                'now' => $now,
-                'reminderTime' => $reminderTime,
-                'statut' => StatutRendezVous::PLANIFIE
-            ])
+            ->setParameter('now', $now)
+            ->setParameter('reminderTime', $reminderTime)
+            ->setParameter('statut', StatutRendezVous::PLANIFIE)
             ->orderBy('rv.startAt', 'ASC')
             ->getQuery()
             ->getResult();
@@ -314,24 +306,38 @@ class RendezVousRepository extends ServiceEntityRepository
     {
         $qb = $this->createQueryBuilder('r')
             ->leftJoin('r.patient', 'p')
-            ->addSelect('p');
-        
-        // Recherche sur les champs principaux
-        $qb->where('(
-            LOWER(p.nom) LIKE :query OR 
-            LOWER(p.prenom) LIKE :query OR 
-            LOWER(r.motif) LIKE :query OR
-            LOWER(r.lieu) LIKE :query
-        )')
-        ->setParameter('query', '%' . strtolower($query) . '%');
+            ->addSelect('p')
+            ->leftJoin('r.medecin', 'm')
+            ->addSelect('m');
+
+        // Recherche sur les champs principaux (seulement si query non vide)
+        if (!empty($query)) {
+            $qb->where('(
+                LOWER(p.nom) LIKE :query OR 
+                LOWER(p.prenom) LIKE :query OR 
+                LOWER(r.motif) LIKE :query OR
+                LOWER(r.lieu) LIKE :query
+            )')
+            ->setParameter('query', '%' . strtolower($query) . '%');
+        } else {
+            // Si query vide, commencer avec WHERE 1=1 pour permettre les andWhere
+            $qb->where('1=1');
+        }
 
         // Appliquer les filtres supplémentaires
-        if (!empty($filters['date_from'])) {
+        // Support des filtres startAt['after'] et startAt['before'] de PlanningService
+        if (!empty($filters['startAt']['after'])) {
+            $qb->andWhere('r.startAt >= :date_from')
+                ->setParameter('date_from', new \DateTime($filters['startAt']['after']));
+        } elseif (!empty($filters['date_from'])) {
             $qb->andWhere('r.startAt >= :date_from')
                 ->setParameter('date_from', new \DateTime($filters['date_from']));
         }
 
-        if (!empty($filters['date_to'])) {
+        if (!empty($filters['startAt']['before'])) {
+            $qb->andWhere('r.startAt <= :date_to')
+                ->setParameter('date_to', new \DateTime($filters['startAt']['before']));
+        } elseif (!empty($filters['date_to'])) {
             $qb->andWhere('r.startAt <= :date_to')
                 ->setParameter('date_to', new \DateTime($filters['date_to']));
         }
@@ -341,8 +347,45 @@ class RendezVousRepository extends ServiceEntityRepository
                 ->setParameter('statut', $filters['statut']);
         }
 
-        $qb->orderBy('r.startAt', 'DESC')
-            ->setMaxResults($limit)
+        // Filtrer par patient
+        if (!empty($filters['patient.id'])) {
+            $qb->andWhere('r.patient = :patient_id')
+                ->setParameter('patient_id', $filters['patient.id']);
+        }
+
+        // Filtrer par médecin (praticien)
+        if (!empty($filters['medecin.nom'])) {
+            $qb->andWhere('m.nom LIKE :medecin_nom')
+                ->setParameter('medecin_nom', '%' . $filters['medecin.nom'] . '%');
+        }
+
+        // Filtrer par créateur (pour les stagiaires)
+        if (!empty($filters['createdBy.id'])) {
+            $qb->andWhere('r.createdBy = :created_by')
+                ->setParameter('created_by', $filters['createdBy.id']);
+        }
+
+        // Trier par date croissante pour afficher les rendez-vous les plus proches en premier
+        // Si on filtre les rendez-vous passés (startAt < NOW), trier en DESC pour avoir les plus récents en premier
+        if (!empty($filters['startAt']['before'])) {
+            try {
+                $beforeDate = new \DateTime($filters['startAt']['before']);
+                $now = new \DateTime();
+                // Si la date "before" est aujourd'hui ou avant, c'est pour les rendez-vous passés
+                if ($beforeDate <= $now) {
+                    $qb->orderBy('r.startAt', 'DESC'); // Plus récents en premier pour les passés
+                } else {
+                    $qb->orderBy('r.startAt', 'ASC');
+                }
+            } catch (\Exception $e) {
+                // En cas d'erreur de parsing, utiliser le tri par défaut
+                $qb->orderBy('r.startAt', 'ASC');
+            }
+        } else {
+            $qb->orderBy('r.startAt', 'ASC');
+        }
+        
+        $qb->setMaxResults($limit)
             ->setFirstResult($offset);
 
         return $qb->getQuery()->getResult();
@@ -361,23 +404,34 @@ class RendezVousRepository extends ServiceEntityRepository
         $qb = $this->createQueryBuilder('r')
             ->select('COUNT(r.id)')
             ->leftJoin('r.patient', 'p');
-        
+
         // Même logique de recherche que dans search()
-        $qb->where('(
-            LOWER(p.nom) LIKE :query OR 
-            LOWER(p.prenom) LIKE :query OR 
-            LOWER(r.motif) LIKE :query OR
-            LOWER(r.lieu) LIKE :query
-        )')
-        ->setParameter('query', '%' . strtolower($query) . '%');
+        if (!empty($query)) {
+            $qb->where('(
+                LOWER(p.nom) LIKE :query OR 
+                LOWER(p.prenom) LIKE :query OR 
+                LOWER(r.motif) LIKE :query OR
+                LOWER(r.lieu) LIKE :query
+            )')
+            ->setParameter('query', '%' . strtolower($query) . '%');
+        } else {
+            $qb->where('1=1');
+        }
 
         // Appliquer les mêmes filtres
-        if (!empty($filters['date_from'])) {
+        // Support des filtres startAt['after'] et startAt['before'] de PlanningService
+        if (!empty($filters['startAt']['after'])) {
+            $qb->andWhere('r.startAt >= :date_from')
+                ->setParameter('date_from', new \DateTime($filters['startAt']['after']));
+        } elseif (!empty($filters['date_from'])) {
             $qb->andWhere('r.startAt >= :date_from')
                 ->setParameter('date_from', new \DateTime($filters['date_from']));
         }
 
-        if (!empty($filters['date_to'])) {
+        if (!empty($filters['startAt']['before'])) {
+            $qb->andWhere('r.startAt <= :date_to')
+                ->setParameter('date_to', new \DateTime($filters['startAt']['before']));
+        } elseif (!empty($filters['date_to'])) {
             $qb->andWhere('r.startAt <= :date_to')
                 ->setParameter('date_to', new \DateTime($filters['date_to']));
         }
@@ -385,6 +439,18 @@ class RendezVousRepository extends ServiceEntityRepository
         if (!empty($filters['statut'])) {
             $qb->andWhere('r.statut = :statut')
                 ->setParameter('statut', $filters['statut']);
+        }
+
+        // Filtrer par patient
+        if (!empty($filters['patient.id'])) {
+            $qb->andWhere('r.patient = :patient_id')
+                ->setParameter('patient_id', $filters['patient.id']);
+        }
+
+        // Filtrer par créateur (pour les stagiaires)
+        if (!empty($filters['createdBy.id'])) {
+            $qb->andWhere('r.createdBy = :created_by')
+                ->setParameter('created_by', $filters['createdBy.id']);
         }
 
         return (int) $qb->getQuery()->getSingleScalarResult();
@@ -409,9 +475,76 @@ class RendezVousRepository extends ServiceEntityRepository
                 LOWER(r.motif) LIKE :query
             )')
             ->setParameter('query', '%' . strtolower($query) . '%')
-            ->orderBy('r.startAt', 'DESC')
+            ->orderBy('r.startAt', 'ASC')
             ->setMaxResults($limit)
             ->getQuery()
             ->getResult();
+    }
+
+    /**
+     * Rendez-vous créés par des utilisateurs ayant un primaryRole donné (ex: ROLE_STAGIAIRE), paginés.
+     *
+     * @return array{items: RendezVous[], total: int}
+     */
+    public function findByCreatorsPrimaryRole(string $primaryRole, int $page = 1, int $perPage = 25): array
+    {
+        $page = max(1, $page);
+        $perPage = max(1, min(100, $perPage));
+        $offset = ($page - 1) * $perPage;
+
+        $qb = $this->createQueryBuilder('r')
+            ->leftJoin('r.createdBy', 'u')
+            ->leftJoin('r.patient', 'p')
+            ->addSelect('u', 'p')
+            ->andWhere('u.primaryRole = :role')
+            ->setParameter('role', $primaryRole)
+            ->orderBy('r.startAt', 'ASC')
+            ->setFirstResult($offset)
+            ->setMaxResults($perPage);
+
+        $paginator = new \Doctrine\ORM\Tools\Pagination\Paginator($qb->getQuery(), fetchJoinCollection: false);
+        $items = [];
+        foreach ($paginator as $row) {
+            $items[] = $row;
+        }
+
+        return [
+            'items' => $items,
+            'total' => count($paginator),
+        ];
+    }
+
+    /**
+     * Trouver les rendez-vous d'un médecin dans une période donnée
+     *
+     * @param string $medecinId UUID du médecin
+     * @param \DateTimeInterface $from Date de début incluse
+     * @param \DateTimeInterface $to Date de fin exclue
+     * @param array|null $statuts Liste de statuts optionnelle
+     *
+     * @return RendezVous[]
+     */
+    public function findByMedecinAndPeriod(
+        \App\Entity\Medecin $medecin,
+        \DateTimeInterface $from,
+        \DateTimeInterface $to,
+        ?array $statuts = null
+    ): array {
+        $qb = $this->createQueryBuilder('r')
+            ->leftJoin('r.patient', 'p')->addSelect('p')
+            ->leftJoin('r.medecin', 'm')->addSelect('m')
+            ->where('r.medecin = :medecin')
+            ->andWhere('r.startAt >= :from')
+            ->andWhere('r.startAt < :to')
+            ->setParameter('medecin', $medecin)
+            ->setParameter('from', $from)
+            ->setParameter('to', $to)
+            ->orderBy('r.startAt', 'ASC');
+
+        if ($statuts && count($statuts) > 0) {
+            $qb->andWhere('r.statut IN (:statuts)')->setParameter('statuts', $statuts);
+        }
+
+        return $qb->getQuery()->getResult();
     }
 }

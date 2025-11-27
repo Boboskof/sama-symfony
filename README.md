@@ -215,12 +215,61 @@ php bin/console cache:clear --env=prod
 php bin/console cache:warmup --env=prod
 ```
 
+### ⚙️ Maintenance en Production
+
+#### 🔧 Configuration Requise par l'Équipe DevOps/Infrastructure
+
+**⚠️ IMPORTANT :** La configuration suivante doit être effectuée par l'équipe DevOps/Infrastructure lors du déploiement en production.
+
+#### 🧹 Suppression Automatique des Logs d'Audit
+
+Les logs d'audit doivent être nettoyés régulièrement pour maintenir les performances de la base de données.
+
+**Responsable :** Administrateur système / DevOps
+
+**Configuration requise :**
+
+1. **Cron Job (Linux/Mac)** :
+   ```bash
+   # Ajouter dans crontab (crontab -e)
+   # Supprimer les logs de plus de 90 jours, tous les dimanches à 3h
+   0 3 * * 0 cd /chemin/vers/sama_symfony && php bin/console app:audit:cleanup --days=90 --force >> /var/log/audit-cleanup.log 2>&1
+   ```
+
+2. **Task Scheduler (Windows)** :
+   - Créer une tâche planifiée
+   - Programme : `php.exe`
+   - Arguments : `bin/console app:audit:cleanup --days=90 --force`
+   - Fréquence : Hebdomadaire
+
+**Documentation complète :** 
+- Pour le technicien serveur : `docs/INSTRUCTIONS_TECHNICIEN_SERVEUR.md`
+- Documentation technique : `docs/AUDIT_CLEANUP_AUTOMATIQUE.md`
+
+**Commandes utiles :**
+```bash
+# Simuler la suppression (dry-run)
+php bin/console app:audit:cleanup --days=90 --dry-run
+
+# Supprimer les logs de plus de 90 jours
+php bin/console app:audit:cleanup --days=90 --force
+
+# Voir les statistiques des logs
+php bin/console app:audit:stats
+```
+
 ## 📚 Documentation
 
+### Documentation API
 - **API Platform** : Documentation automatique disponible sur `/api/docs`
 - **Entités** : Toutes les entités sont documentées avec des annotations
 - **Filtres** : Filtres de recherche et de tri configurés
 - **Validation** : Contraintes de validation sur toutes les entités
+
+### Documentation du Projet
+- **Voir `docs/README.md`** pour l'organisation complète de la documentation
+- **Guides Frontend** : Tous les guides d'intégration frontend dans `docs/`
+- **Maintenance** : Documentation de maintenance et déploiement dans `docs/`
 
 ## 🤝 Contribution
 

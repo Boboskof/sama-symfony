@@ -14,7 +14,7 @@ final class Version20251023115743 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'Refactorisation de la table couvertures : renommage numero en numero_adherent, mutuelle_id devient obligatoire, nouveau champ organisme_secu dans patients';
     }
 
     public function up(Schema $schema): void

@@ -1,12 +1,22 @@
 <?php
+
 namespace App\Entity;
 
+use ApiPlatform\Metadata\ApiResource;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
-use ApiPlatform\Metadata\ApiResource;
 
+/**
+ * Entité Notification (Template) - Gabarits de messages réutilisables
+ *
+ * Rôle:
+ * - Centralise des modèles de messages identifiés par un `code` unique.
+ * - Fournit un `canalParDefaut`, un `sujet` et un `corps` pour pré-remplir
+ *   les communications.
+ * - Peut être référencée par plusieurs `Communication`.
+ */
 #[ORM\Entity]
 #[ORM\Table(name:'notification_templates')]
 #[ApiResource()]
@@ -43,25 +53,66 @@ class Notification
     }
 
     // Getters/setters
-    public function getId(): ?Uuid { return $this->id; }
+    public function getId(): ?Uuid
+    {
+        return $this->id;
+    }
 
-    public function getCode(): string { return $this->code; }
-    public function setCode(string $code): self { $this->code = $code; return $this; }
+    public function getCode(): string
+    {
+        return $this->code;
+    }
+    public function setCode(string $code): self
+    {
+        $this->code = $code;
+        return $this;
+    }
 
-    public function getLibelle(): string { return $this->libelle; }
-    public function setLibelle(string $libelle): self { $this->libelle = $libelle; return $this; }
+    public function getLibelle(): string
+    {
+        return $this->libelle;
+    }
+    public function setLibelle(string $libelle): self
+    {
+        $this->libelle = $libelle;
+        return $this;
+    }
 
-    public function getCanalParDefaut(): string { return $this->canalParDefaut; }
-    public function setCanalParDefaut(string $canalParDefaut): self { $this->canalParDefaut = $canalParDefaut; return $this; }
+    public function getCanalParDefaut(): string
+    {
+        return $this->canalParDefaut;
+    }
+    public function setCanalParDefaut(string $canalParDefaut): self
+    {
+        $this->canalParDefaut = $canalParDefaut;
+        return $this;
+    }
 
-    public function getSujet(): string { return $this->sujet; }
-    public function setSujet(string $sujet): self { $this->sujet = $sujet; return $this; }
+    public function getSujet(): string
+    {
+        return $this->sujet;
+    }
+    public function setSujet(string $sujet): self
+    {
+        $this->sujet = $sujet;
+        return $this;
+    }
 
-    public function getCorps(): string { return $this->corps; }
-    public function setCorps(string $corps): self { $this->corps = $corps; return $this; }
+    public function getCorps(): string
+    {
+        return $this->corps;
+    }
+    public function setCorps(string $corps): self
+    {
+        $this->corps = $corps;
+        return $this;
+    }
 
     // Relations inverses - Communications
-    public function getCommunications(): Collection { return $this->communications; }
+    public function getCommunications(): Collection
+    {
+        return $this->communications;
+    }
     public function addCommunication(Communication $communication): self
     {
         if (!$this->communications->contains($communication)) {

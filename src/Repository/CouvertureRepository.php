@@ -61,5 +61,3 @@ class CouvertureRepository extends ServiceEntityRepository
             ->getResult();
     }
 }
-
-

@@ -14,7 +14,7 @@ final class Version20251022132817 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'Migration des rôles depuis les tables roles/user_roles vers une colonne JSON roles dans users, puis suppression des tables de liaison';
     }
 
     public function up(Schema $schema): void

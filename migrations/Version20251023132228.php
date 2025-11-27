@@ -14,7 +14,7 @@ final class Version20251023132228 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'Suppression du champ code de la table mutuelles';
     }
 
     public function up(Schema $schema): void

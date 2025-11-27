@@ -14,7 +14,7 @@ final class Version20251022134921 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'Ajout du champ primary_role à la table users et suppression de la valeur par défaut de roles';
     }
 
     public function up(Schema $schema): void

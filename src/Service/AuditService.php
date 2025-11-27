@@ -4,6 +4,8 @@ namespace App\Service;
 
 use App\Entity\AuditLog;
 use App\Entity\User;
+use App\Repository\AuditLogRepository;
+use Doctrine\DBAL\Exception\ConnectionException;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -40,15 +42,21 @@ class AuditService
     /**
      * Constructeur du service d'audit
      *
-     * @param EntityManagerInterface $entityManager Gestionnaire d'entités Doctrine
+     * @param EntityManagerInterface $entityManager Gestionnaire d'entités Doctrine (pour les lectures)
      * @param LoggerInterface $logger Service de journalisation
      * @param RequestStack $requestStack Stack de requêtes pour obtenir les métadonnées
+     * @param AuditMessageBuilder $messageBuilder Constructeur de messages d'audit
+     * @param AuditBuffer $buffer Buffer pour stocker les logs d'audit en mémoire (écritures)
      */
     public function __construct(
         private EntityManagerInterface $entityManager,
         private LoggerInterface $logger,
-        private RequestStack $requestStack
-    ) {}
+        private RequestStack $requestStack,
+        private AuditMessageBuilder $messageBuilder,
+        private AuditBuffer $buffer,
+        private AuditLogRepository $auditLogRepository
+    ) {
+    }
 
     /**
      * Enregistrer une action dans l'audit log
@@ -98,36 +106,67 @@ class AuditService
             if ($description) {
                 $payload['description'] = $description;
             }
-            
+
             // Ajouter les métadonnées de requête
             $requestMetadata = $this->getRequestMetadata();
             $payload['metadata'] = array_merge($metadata, $requestMetadata);
-            
+
             $auditLog->setPayload($payload);
 
-            // Persister le log
-            $this->entityManager->persist($auditLog);
-            $this->entityManager->flush();
+            // Construire et stocker le message lisible
+            $message = $this->messageBuilder->build($auditLog);
+            $auditLog->setMessage($message);
 
-            // Logger l'action pour monitoring
-            $this->logger->info('Action auditée', [
+            // Ajouter l'IP si disponible
+            $request = $this->requestStack->getCurrentRequest();
+            if ($request) {
+                $auditLog->setIp($request->getClientIp());
+            }
+
+            // IMPORTANT: Utiliser le buffer pour éviter les connexions PostgreSQL fréquentes
+            // Au lieu de persister immédiatement, on stocke le log dans le buffer
+            // Le buffer sera vidé à la fin de la requête (KernelEvents::TERMINATE)
+            // Cela réduit considérablement le nombre de connexions PostgreSQL
+            // Structure conforme à la table audit_logs
+            $this->buffer->push([
+                'user_id' => $user?->getId() ? $user->getId() : null, // uuid (objet Uuid)
+                'action' => $action, // <= 32 chars
+                'entity_type' => $entityClass, // <= 64 chars
+                'entity_id' => $entityId ?? '', // <= 36 chars (laisser vide si pas d'entité)
+                'payload' => $payload, // array (sera encodé en JSON au flush)
+                'ip' => $request ? $request->getClientIp() : null, // nullable
+                'message' => $message, // nullable
+                'created_at' => $auditLog->getCreatedAt(), // DateTimeImmutable (sera formaté au flush)
+            ]);
+
+            // Logger l'action pour monitoring (sans connexion DB)
+            $this->logger->info('Action auditée (buffered)', [
                 'action' => $action,
                 'entity' => $entityClass,
                 'entity_id' => $entityId,
                 'user_id' => $user?->getId(),
-                'audit_log_id' => $auditLog->getId()
             ]);
 
             return $auditLog;
 
+        } catch (\Doctrine\DBAL\Exception\ConnectionException $e) {
+            // Ignorer les erreurs de connexion DB pour ne pas bloquer l'application
+            // Ces erreurs sont déjà loggées par Doctrine
+            // Ne pas logger ici pour éviter la récursion et les connexions supplémentaires
+            // Le buffer sera vidé plus tard si la connexion est rétablie
+            return null;
         } catch (\Exception $e) {
-            $this->logger->error('Erreur lors de l\'enregistrement de l\'audit', [
-                'action' => $action,
-                'entity' => $entityClass,
-                'entity_id' => $entityId,
-                'user_id' => $user?->getId(),
-                'error' => $e->getMessage()
-            ]);
+            // Ne logger que si ce n'est pas une erreur de connexion
+            if (strpos($e->getMessage(), 'trop de clients') === false && 
+                strpos($e->getMessage(), 'too many clients') === false) {
+                $this->logger->error('Erreur lors de l\'enregistrement de l\'audit dans le buffer', [
+                    'action' => $action,
+                    'entity' => $entityClass,
+                    'entity_id' => $entityId,
+                    'user_id' => $user?->getId(),
+                    'error' => $e->getMessage()
+                ]);
+            }
 
             return null;
         }
@@ -170,6 +209,7 @@ class AuditService
      * @param int $statusCode Code de statut de la réponse
      * @param array|null $requestData Données de la requête
      * @param array|null $responseData Données de la réponse
+     * @param int $maxBodySize Taille maximale des données à capturer
      *
      * @return AuditLog|null Log d'audit créé
      */
@@ -242,55 +282,11 @@ class AuditService
      */
     public function getAuditLogs(array $filters = [], int $limit = 50, int $offset = 0): array
     {
-        $qb = $this->entityManager->getRepository(AuditLog::class)
-            ->createQueryBuilder('al')
-            ->orderBy('al.createdAt', 'DESC');
-
-        // Appliquer les filtres
-        if (!empty($filters['user_id'])) {
-            $qb->andWhere('al.user = :user_id')
-                ->setParameter('user_id', $filters['user_id']);
-        }
-
-        if (!empty($filters['action'])) {
-            $qb->andWhere('al.action = :action')
-                ->setParameter('action', $filters['action']);
-        }
-
-        if (!empty($filters['entity_class'])) {
-            $qb->andWhere('al.entityType = :entity_class')
-                ->setParameter('entity_class', $filters['entity_class']);
-        }
-
-        if (!empty($filters['date_from'])) {
-            $qb->andWhere('al.createdAt >= :date_from')
-                ->setParameter('date_from', new \DateTime($filters['date_from']));
-        }
-
-        if (!empty($filters['date_to'])) {
-            $qb->andWhere('al.createdAt <= :date_to')
-                ->setParameter('date_to', new \DateTime($filters['date_to']));
-        }
-
-        if (!empty($filters['search'])) {
-            $qb->andWhere('(
-                al.action LIKE :search OR
-                al.entityType LIKE :search OR
-                al.entityId LIKE :search
-            )')
-                ->setParameter('search', '%' . $filters['search'] . '%');
-        }
-
-        // Pagination
-        $qb->setMaxResults($limit)
-            ->setFirstResult($offset);
-
-        $results = $qb->getQuery()->getResult();
-
-        // Compter le total
-        $countQb = clone $qb;
-        $countQb->select('COUNT(al.id)');
-        $total = $countQb->getQuery()->getSingleScalarResult();
+        // Utiliser le repository pour récupérer les logs avec filtres
+        $results = $this->auditLogRepository->findByFilters($filters, $limit, $offset);
+        
+        // Compter le total avec les mêmes filtres
+        $total = $this->auditLogRepository->countByFilters($filters);
 
         return [
             'results' => $results,
@@ -309,33 +305,10 @@ class AuditService
      */
     public function getAuditStatistics(array $filters = []): array
     {
-        $qb = $this->entityManager->getRepository(AuditLog::class)
-            ->createQueryBuilder('al');
-
-        // Appliquer les mêmes filtres que getAuditLogs
-        $this->applyFilters($qb, $filters);
-
-        // Statistiques par action
-        $actionStats = $qb->select('al.action, COUNT(al.id) as count')
-            ->groupBy('al.action')
-            ->orderBy('count', 'DESC')
-            ->getQuery()
-            ->getResult();
-
-        // Statistiques par entité
-        $entityStats = $qb->select('al.entityType, COUNT(al.id) as count')
-            ->groupBy('al.entityType')
-            ->orderBy('count', 'DESC')
-            ->getQuery()
-            ->getResult();
-
-        // Statistiques par utilisateur
-        $userStats = $qb->select('u.email, COUNT(al.id) as count')
-            ->leftJoin('al.user', 'u')
-            ->groupBy('u.email')
-            ->orderBy('count', 'DESC')
-            ->getQuery()
-            ->getResult();
+        // Utiliser les méthodes du repository pour les statistiques
+        $actionStats = $this->auditLogRepository->getStatisticsByAction($filters);
+        $entityStats = $this->auditLogRepository->getStatisticsByEntity($filters);
+        $userStats = $this->auditLogRepository->getStatisticsByUser($filters);
 
         return [
             'total_actions' => array_sum(array_column($actionStats, 'count')),
@@ -350,23 +323,42 @@ class AuditService
     }
 
     /**
+     * Compter les logs à supprimer selon la rétention
+     *
+     * @param int $days Nombre de jours de rétention (défaut: 2555 = 7 ans)
+     *
+     * @return array Résultat avec 'count' (nombre de logs à supprimer) et 'cutoff_date'
+     */
+    public function countLogsToCleanup(int $days = self::RETENTION_DAYS): array
+    {
+        $cutoffDate = new \DateTime();
+        $cutoffDate->modify("-{$days} days");
+
+        // Compter les logs à supprimer
+        $logsToDelete = $this->auditLogRepository->countByFilters([
+            'date_to' => $cutoffDate->format('Y-m-d H:i:s')
+        ]);
+
+        return [
+            'count' => $logsToDelete,
+            'cutoff_date' => $cutoffDate->format('Y-m-d H:i:s')
+        ];
+    }
+
+    /**
      * Nettoyer les anciens logs d'audit
      *
-     * @param int $days Nombre de jours de rétention
+     * @param int $days Nombre de jours de rétention (défaut: 2555 = 7 ans)
      *
      * @return int Nombre de logs supprimés
      */
     public function cleanupOldLogs(int $days = self::RETENTION_DAYS): int
     {
-        $cutoffDate = new \DateTime("-{$days} days");
+        $cutoffDate = new \DateTime();
+        $cutoffDate->modify("-{$days} days");
 
-        $qb = $this->entityManager->getRepository(AuditLog::class)
-            ->createQueryBuilder('al')
-            ->delete()
-            ->where('al.createdAt < :cutoff_date')
-            ->setParameter('cutoff_date', $cutoffDate);
-
-        $deletedCount = $qb->getQuery()->execute();
+        // Effectuer la suppression
+        $deletedCount = $this->auditLogRepository->deleteOldLogs($cutoffDate);
 
         $this->logger->info('Nettoyage des anciens logs d\'audit', [
             'deleted_count' => $deletedCount,
@@ -374,6 +366,57 @@ class AuditService
         ]);
 
         return $deletedCount;
+    }
+
+    /**
+     * Obtenir les statistiques complètes des logs d'audit
+     *
+     * @param int $days Nombre de jours à analyser (défaut: 30)
+     *
+     * @return array Statistiques complètes avec total, par utilisateur, par action, par entité, par période
+     */
+    public function getAuditStatisticsDetailed(int $days = 30): array
+    {
+        $startDate = new \DateTime();
+        $startDate->modify("-{$days} days");
+
+        $filters = [
+            'date_from' => $startDate->format('Y-m-d H:i:s')
+        ];
+
+        // Statistiques générales
+        $totalLogs = $this->auditLogRepository->countByFilters($filters);
+
+        // Statistiques par utilisateur
+        $userStats = $this->auditLogRepository->getStatisticsByUser($filters);
+
+        // Statistiques par action
+        $actionStats = $this->auditLogRepository->getStatisticsByAction($filters);
+
+        // Statistiques par entité
+        $entityStats = $this->auditLogRepository->getStatisticsByEntity($filters);
+
+        // Statistiques par période (jour)
+        $periodStats = $this->auditLogRepository->getStatisticsByPeriod($filters, 'day');
+
+        return [
+            'period' => [
+                'days' => $days,
+                'start_date' => $startDate->format('Y-m-d'),
+                'end_date' => (new \DateTime())->format('Y-m-d')
+            ],
+            'total_logs' => $totalLogs,
+            'by_user' => $userStats,
+            'by_action' => $actionStats,
+            'by_entity' => $entityStats,
+            'by_period' => $periodStats,
+            'summary' => [
+                'total_logs' => $totalLogs,
+                'active_users' => count($userStats),
+                'action_types' => count($actionStats),
+                'entity_types' => count($entityStats)
+            ]
+        ];
     }
 
     /**
@@ -475,38 +518,30 @@ class AuditService
     }
 
     /**
-     * Appliquer les filtres à un QueryBuilder
+     * Obtenir l'historique d'audit pour une entité spécifique
      *
-     * @param \Doctrine\ORM\QueryBuilder $qb QueryBuilder
-     * @param array $filters Filtres à appliquer
+     * @param string $entityType Type d'entité
+     * @param string $entityId ID de l'entité
+     * @param int $limit Limite des résultats
      *
-     * @return void
+     * @return array Historique d'audit
      */
-    private function applyFilters(\Doctrine\ORM\QueryBuilder $qb, array $filters): void
+    public function getAuditTrailForEntity(string $entityType, string $entityId, int $limit = 50): array
     {
-        if (!empty($filters['user_id'])) {
-            $qb->andWhere('al.user = :user_id')
-                ->setParameter('user_id', $filters['user_id']);
-        }
-
-        if (!empty($filters['action'])) {
-            $qb->andWhere('al.action = :action')
-                ->setParameter('action', $filters['action']);
-        }
-
-        if (!empty($filters['entity_class'])) {
-            $qb->andWhere('al.entityType = :entity_class')
-                ->setParameter('entity_class', $filters['entity_class']);
-        }
-
-        if (!empty($filters['date_from'])) {
-            $qb->andWhere('al.createdAt >= :date_from')
-                ->setParameter('date_from', new \DateTime($filters['date_from']));
-        }
-
-        if (!empty($filters['date_to'])) {
-            $qb->andWhere('al.createdAt <= :date_to')
-                ->setParameter('date_to', new \DateTime($filters['date_to']));
-        }
+        return $this->auditLogRepository->getAuditTrailForEntity($entityType, $entityId, $limit);
     }
+
+    /**
+     * Obtenir les actions récentes d'un utilisateur
+     *
+     * @param string $userId ID de l'utilisateur
+     * @param int $limit Limite des résultats
+     *
+     * @return array Actions récentes
+     */
+    public function getRecentActionsByUser(string $userId, int $limit = 20): array
+    {
+        return $this->auditLogRepository->getRecentActionsByUser($userId, $limit);
+    }
+
 }

@@ -14,7 +14,7 @@ final class Version20251023170342 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'Ajout de la relation mutuelle_id à la table patients pour lier un patient à sa mutuelle principale';
     }
 
     public function up(Schema $schema): void

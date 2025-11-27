@@ -61,7 +61,8 @@ class SearchService
         private DocumentRepository $documentRepository,
         private CommunicationRepository $communicationRepository,
         private LoggerInterface $logger
-    ) {}
+    ) {
+    }
 
     /**
      * Effectuer une recherche globale sur toutes les entités
@@ -80,7 +81,7 @@ class SearchService
     {
         // Normaliser la requête
         $normalizedQuery = $this->normalizeQuery($query);
-        
+
         if (empty($normalizedQuery)) {
             return $this->getEmptyResults();
         }
@@ -175,18 +176,21 @@ class SearchService
         // Recherche rapide dans les rendez-vous
         $rendezVous = $this->rendezVousRepository->quickSearch($normalizedQuery, 2);
         foreach ($rendezVous as $rdv) {
+            $patient = $rdv->getPatient();
+            $patientName = $patient ? ($patient->getPrenom() . ' ' . $patient->getNom()) : 'Patient inconnu';
+            
             $results['results'][] = [
                 'type' => 'rendez_vous',
                 'id' => $rdv->getId(),
-                'title' => 'RDV ' . $rdv->getPatient()->getPrenom() . ' ' . $rdv->getPatient()->getNom(),
+                'title' => 'RDV ' . $patientName,
                 'subtitle' => $rdv->getStartAt()->format('d/m/Y à H:i') . ' - ' . ($rdv->getMotif() ?? 'Sans motif'),
                 'url' => '/api/rendez-vous/' . $rdv->getId(),
-                'score' => $this->calculateRelevanceScore($query, $rdv->getPatient()->getPrenom() . ' ' . $rdv->getPatient()->getNom())
+                'score' => $this->calculateRelevanceScore($query, $patientName)
             ];
         }
 
         // Trier par score de pertinence
-        usort($results['results'], fn($a, $b) => $b['score'] <=> $a['score']);
+        usort($results['results'], fn ($a, $b) => $b['score'] <=> $a['score']);
 
         // Limiter les résultats
         $results['results'] = array_slice($results['results'], 0, $maxResults);
@@ -273,23 +277,27 @@ class SearchService
 
         $results = [];
         foreach ($rendezVous as $rdv) {
+            $patient = $rdv->getPatient();
+            $patientName = $patient ? ($patient->getPrenom() . ' ' . $patient->getNom()) : 'Patient inconnu';
+            $patientId = $patient?->getId();
+            
             $results[] = [
                 'id' => $rdv->getId(),
                 'type' => 'rendez_vous',
-                'title' => 'RDV ' . $rdv->getPatient()->getPrenom() . ' ' . $rdv->getPatient()->getNom(),
+                'title' => 'RDV ' . $patientName,
                 'subtitle' => $rdv->getStartAt()->format('d/m/Y à H:i'),
                 'description' => $this->generateRendezVousDescription($rdv),
                 'url' => '/api/rendez-vous/' . $rdv->getId(),
                 'metadata' => [
-                    'patient_id' => $rdv->getPatient()->getId(),
-                    'patient_name' => $rdv->getPatient()->getPrenom() . ' ' . $rdv->getPatient()->getNom(),
+                    'patient_id' => $patientId,
+                    'patient_name' => $patientName,
                     'date' => $rdv->getStartAt()->format('Y-m-d'),
                     'heure' => $rdv->getStartAt()->format('H:i'),
                     'statut' => $rdv->getStatut()->value,
                     'motif' => $rdv->getMotif(),
                     'lieu' => $rdv->getLieu()
                 ],
-                'score' => $this->calculateRelevanceScore($query, $rdv->getPatient()->getPrenom() . ' ' . $rdv->getPatient()->getNom())
+                'score' => $this->calculateRelevanceScore($query, $patientName)
             ];
         }
 
@@ -317,17 +325,21 @@ class SearchService
 
         $results = [];
         foreach ($documents as $document) {
+            $patient = $document->getPatient();
+            $patientName = $patient ? ($patient->getPrenom() . ' ' . $patient->getNom()) : 'Patient inconnu';
+            $patientId = $patient?->getId();
+            
             $results[] = [
                 'id' => $document->getId(),
                 'type' => 'document',
                 'title' => $document->getOriginalName(),
-                'subtitle' => $document->getType()->value . ' - ' . $document->getPatient()->getPrenom() . ' ' . $document->getPatient()->getNom(),
+                'subtitle' => $document->getType() . ' - ' . $patientName,
                 'description' => $this->generateDocumentDescription($document),
                 'url' => '/api/documents/' . $document->getId(),
                 'metadata' => [
-                    'patient_id' => $document->getPatient()->getId(),
-                    'patient_name' => $document->getPatient()->getPrenom() . ' ' . $document->getPatient()->getNom(),
-                    'type' => $document->getType()->value,
+                    'patient_id' => $patientId,
+                    'patient_name' => $patientName,
+                    'type' => $document->getType(),
                     'mime_type' => $document->getMimeType(),
                     'size' => $document->getSize(),
                     'uploaded_at' => $document->getUploadedAt()->format('d/m/Y'),
@@ -361,16 +373,20 @@ class SearchService
 
         $results = [];
         foreach ($communications as $communication) {
+            $patient = $communication->getPatient();
+            $patientName = $patient ? ($patient->getPrenom() . ' ' . $patient->getNom()) : 'Patient inconnu';
+            $patientId = $patient?->getId();
+            
             $results[] = [
                 'id' => $communication->getId(),
                 'type' => 'communication',
                 'title' => $communication->getSujet(),
-                'subtitle' => $communication->getType()->value . ' - ' . $communication->getPatient()->getPrenom() . ' ' . $communication->getPatient()->getNom(),
+                'subtitle' => $communication->getType()->value . ' - ' . $patientName,
                 'description' => $this->generateCommunicationDescription($communication),
                 'url' => '/api/communications/' . $communication->getId(),
                 'metadata' => [
-                    'patient_id' => $communication->getPatient()->getId(),
-                    'patient_name' => $communication->getPatient()->getPrenom() . ' ' . $communication->getPatient()->getNom(),
+                    'patient_id' => $patientId,
+                    'patient_name' => $patientName,
                     'type' => $communication->getType()->value,
                     'canal' => $communication->getCanal()->value,
                     'statut' => $communication->getStatut()->value,
@@ -399,10 +415,10 @@ class SearchService
     {
         // Supprimer les espaces multiples et les caractères spéciaux
         $normalized = preg_replace('/\s+/', ' ', trim($query));
-        
+
         // Supprimer les caractères spéciaux sauf les accents
         $normalized = preg_replace('/[^\p{L}\p{N}\s\-_]/u', '', $normalized);
-        
+
         return $normalized;
     }
 
@@ -432,7 +448,7 @@ class SearchService
         // Score basé sur la présence de mots
         $queryWords = explode(' ', $query);
         $textWords = explode(' ', $text);
-        
+
         $matches = 0;
         foreach ($queryWords as $word) {
             foreach ($textWords as $textWord) {
@@ -460,14 +476,14 @@ class SearchService
      */
     private function generatePatientDescription(Patient $patient): string
     {
-        $description = "Patient né le " . $patient->getDateNaissance()->format('d/m/Y');
-        
+        $description = 'Patient né le ' . $patient->getDateNaissance()->format('d/m/Y');
+
         if ($patient->getEmail()) {
-            $description .= " - Email: " . $patient->getEmail();
+            $description .= ' - Email: ' . $patient->getEmail();
         }
-        
+
         if ($patient->getTelephone()) {
-            $description .= " - Tél: " . $patient->getTelephone();
+            $description .= ' - Tél: ' . $patient->getTelephone();
         }
 
         return $description;
@@ -482,14 +498,14 @@ class SearchService
      */
     private function generateRendezVousDescription(RendezVous $rendezVous): string
     {
-        $description = "Rendez-vous du " . $rendezVous->getStartAt()->format('d/m/Y à H:i');
-        
+        $description = 'Rendez-vous du ' . $rendezVous->getStartAt()->format('d/m/Y à H:i');
+
         if ($rendezVous->getMotif()) {
-            $description .= " - Motif: " . $rendezVous->getMotif();
+            $description .= ' - Motif: ' . $rendezVous->getMotif();
         }
-        
+
         if ($rendezVous->getLieu()) {
-            $description .= " - Lieu: " . $rendezVous->getLieu();
+            $description .= ' - Lieu: ' . $rendezVous->getLieu();
         }
 
         return $description;
@@ -504,9 +520,9 @@ class SearchService
      */
     private function generateDocumentDescription(Document $document): string
     {
-        $description = "Document " . $document->getType()->value;
-        $description .= " uploadé le " . $document->getUploadedAt()->format('d/m/Y');
-        $description .= " (" . $this->formatFileSize($document->getSize()) . ")";
+        $description = 'Document ' . $document->getType();
+        $description .= ' uploadé le ' . $document->getUploadedAt()->format('d/m/Y');
+        $description .= ' (' . $this->formatFileSize($document->getSize()) . ')';
 
         return $description;
     }
@@ -520,10 +536,10 @@ class SearchService
      */
     private function generateCommunicationDescription(Communication $communication): string
     {
-        $description = "Communication " . $communication->getType()->value;
-        $description .= " via " . $communication->getCanal()->value;
-        $description .= " le " . $communication->getCreatedAt()->format('d/m/Y à H:i');
-        $description .= " - Statut: " . $communication->getStatut()->value;
+        $description = 'Communication ' . $communication->getType()->value;
+        $description .= ' via ' . $communication->getCanal()->value;
+        $description .= ' le ' . $communication->getCreatedAt()->format('d/m/Y à H:i');
+        $description .= ' - Statut: ' . $communication->getStatut()->value;
 
         return $description;
     }
@@ -538,19 +554,19 @@ class SearchService
     private function formatPatientAddress(Patient $patient): string
     {
         $address = [];
-        
+
         if ($patient->getAdresseL1()) {
             $address[] = $patient->getAdresseL1();
         }
-        
+
         if ($patient->getAdresseL2()) {
             $address[] = $patient->getAdresseL2();
         }
-        
+
         if ($patient->getCodePostal()) {
             $address[] = $patient->getCodePostal();
         }
-        
+
         if ($patient->getVille()) {
             $address[] = $patient->getVille();
         }
@@ -569,12 +585,12 @@ class SearchService
     {
         $units = ['B', 'KB', 'MB', 'GB'];
         $unitIndex = 0;
-        
+
         while ($size >= 1024 && $unitIndex < count($units) - 1) {
             $size /= 1024;
             $unitIndex++;
         }
-        
+
         return round($size, 1) . ' ' . $units[$unitIndex];
     }
 
@@ -588,7 +604,7 @@ class SearchService
     private function generateSuggestions(string $query): array
     {
         $suggestions = [];
-        
+
         // Suggestions basées sur des termes similaires
         $similarTerms = $this->findSimilarTerms($query);
         foreach ($similarTerms as $term) {
@@ -598,7 +614,7 @@ class SearchService
                 'url' => '/api/search?q=' . urlencode($term)
             ];
         }
-        
+
         return $suggestions;
     }
 
@@ -613,13 +629,13 @@ class SearchService
     {
         // Implémentation basique - pourrait être améliorée avec un algorithme de distance
         $suggestions = [];
-        
+
         // Rechercher des patients avec des noms similaires
         $patients = $this->patientRepository->findSimilarNames($query, 5);
         foreach ($patients as $patient) {
             $suggestions[] = $patient->getPrenom() . ' ' . $patient->getNom();
         }
-        
+
         return array_unique($suggestions);
     }
 
@@ -640,4 +656,3 @@ class SearchService
         ];
     }
 }
-

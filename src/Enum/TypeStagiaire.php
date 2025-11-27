@@ -4,11 +4,11 @@ namespace App\Enum;
 
 /**
  * Enum TypeStagiaire - Types de stagiaires dans le cabinet médical
- * 
+ *
  * Cette enum définit les différents types de stagiaires qui peuvent
  * être accueillis dans le cabinet médical SAMA, avec leurs libellés
  * correspondants pour l'affichage dans les interfaces.
- * 
+ *
  * @author Borys web5
  * @version 1.0
  */
@@ -17,10 +17,10 @@ enum TypeStagiaire: string
     case SECRETAIRE_MEDICAL = 'SECRETAIRE_MEDICAL';
     case AMA = 'AMA';
     case AUTRE = 'AUTRE';
-    
+
     /**
      * Récupère le libellé du type de stagiaire
-     * 
+     *
      * @return string Libellé affiché dans l'interface
      */
     public function getLibelle(): string
@@ -31,10 +31,10 @@ enum TypeStagiaire: string
             self::AUTRE => 'Autre type de stagiaire'
         };
     }
-    
+
     /**
      * Récupère la description détaillée du type de stagiaire
-     * 
+     *
      * @return string Description pour l'aide contextuelle
      */
     public function getDescription(): string
@@ -45,10 +45,10 @@ enum TypeStagiaire: string
             self::AUTRE => 'Autre type de stagiaire - Précisez le type dans les notes'
         };
     }
-    
+
     /**
      * Récupère tous les types disponibles
-     * 
+     *
      * @return array Liste des types avec leurs valeurs et libellés
      */
     public static function getChoices(): array

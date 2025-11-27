@@ -14,13 +14,12 @@ final class Version20251020110425 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'Migration vide (annulée ou test)';
     }
 
     public function up(Schema $schema): void
     {
-        // this up() migration is auto-generated, please modify it to your needs
-
+        // Migration vide - aucune modification de schéma
     }
 
     public function down(Schema $schema): void

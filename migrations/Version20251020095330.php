@@ -14,7 +14,7 @@ final class Version20251020095330 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'Migration initiale : création de toutes les tables principales (audit_logs, communications, couvertures, documents, medecins, notification_templates, patients, rendez_vous, users, messenger_messages)';
     }
 
     public function up(Schema $schema): void

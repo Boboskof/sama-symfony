@@ -6,3 +6,10 @@ controllers:
 api_login_check:
     path: /api/login_check 
     methods: ['POST', 'OPTIONS']
+when@prod:
+    _disable_dev_routes:
+        resource: ../src/Controller/
+        type: attribute
+        exclude: 
+            - ../src/Controller/HomeController.php
+            - ../src/Controller/AuthController.php

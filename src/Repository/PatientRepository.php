@@ -1,13 +1,15 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Repository;
 
 use App\Entity\Patient;
-use Doctrine\Common\Collections\ArrayCollection;
-use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\Tools\Pagination\Paginator;
+use Doctrine\Persistence\ManagerRegistry;
+use App\Enum\StatutPatient;
 
 /**
  * @extends ServiceEntityRepository<Patient>
@@ -42,16 +44,74 @@ class PatientRepository extends ServiceEntityRepository
         }
     }
 
-    /** Recherche avec filtres et pagination */
-    public function findWithFilters(string $search = '', int $page = 1, int $limit = 20): array
+    /**
+     * Recherche avec filtres et pagination.
+     *
+     * @param string $search      Texte libre (nom, prénom, email, téléphone, NIR)
+     * @param int    $page        Page courante (1-based)
+     * @param int    $limit       Nombre d'éléments par page
+     * @param \App\Entity\User|null $user  Filtre sur le créateur (stagiaire courant)
+     * @param string $genre       Filtre sur le genre
+     * @param string|null $couverture Filtre spécial "MANQUANTE" pour les couvertures
+     * @param StatutPatient|null $statut  Filtre sur le statut du patient
+     * @param string|null $dateFrom       Filtre date de création min (YYYY-MM-DD)
+     * @param string|null $dateTo         Filtre date de création max (YYYY-MM-DD)
+     */
+    public function findWithFilters(
+        string $search = '',
+        int $page = 1,
+        int $limit = 20,
+        ?\App\Entity\User $user = null,
+        string $genre = '',
+        ?string $couverture = null,
+        ?StatutPatient $statut = null,
+        ?string $dateFrom = null,
+        ?string $dateTo = null
+    ): array
     {
         $qb = $this->createQueryBuilder('p');
-        
+
         if ($search) {
-            $qb->andWhere('p.prenom LIKE :search OR p.nom LIKE :search OR p.email LIKE :search')
+            $qb->andWhere('p.prenom LIKE :search OR p.nom LIKE :search OR p.email LIKE :search OR LOWER(p.numeroSecu) LIKE :search OR p.telephone LIKE :search')
                ->setParameter('search', '%' . $search . '%');
         }
-        
+
+        // Filtrer par genre
+        if ($genre) {
+            $qb->andWhere('p.genre = :genre')
+               ->setParameter('genre', $genre);
+        }
+
+        // Filtrer par utilisateur connecté (pour les stagiaires)
+        if ($user) {
+            $qb->andWhere('p.createdBy = :user')
+               ->setParameter('user', $user);
+        }
+
+        // Filtrer par couverture manquante
+        if ($couverture && strtoupper($couverture) === 'MANQUANTE') {
+            $qb->leftJoin('p.couvertures', 'c_miss')
+               ->andWhere('c_miss.id IS NULL');
+        }
+
+        if ($statut) {
+            $qb->andWhere('p.statut = :statut')
+               ->setParameter('statut', $statut->value);
+        }
+
+        // Filtre par date de création (intervalle)
+        if (!empty($dateFrom)) {
+            $from = new \DateTime($dateFrom);
+            $qb->andWhere('p.createdAt >= :date_from')
+               ->setParameter('date_from', $from->setTime(0, 0, 0));
+        }
+
+        if (!empty($dateTo)) {
+            $to = new \DateTime($dateTo);
+            $qb->andWhere('p.createdAt <= :date_to')
+               ->setParameter('date_to', $to->setTime(23, 59, 59));
+        }
+
         return $qb->orderBy('p.createdAt', 'DESC')
                   ->setFirstResult(($page - 1) * $limit)
                   ->setMaxResults($limit)
@@ -59,15 +119,61 @@ class PatientRepository extends ServiceEntityRepository
                   ->getResult();
     }
 
-    /** Compte les résultats avec filtres */
-    public function countWithFilters(string $search = ''): int
+    /**
+     * Compte les résultats avec filtres (mêmes paramètres que findWithFilters)
+     */
+    public function countWithFilters(
+        string $search = '',
+        ?\App\Entity\User $user = null,
+        string $genre = '',
+        ?string $couverture = null,
+        ?StatutPatient $statut = null,
+        ?string $dateFrom = null,
+        ?string $dateTo = null
+    ): int
     {
         $qb = $this->createQueryBuilder('p');
         $qb->select('COUNT(p.id)');
 
         if ($search) {
-            $qb->andWhere('p.prenom LIKE :search OR p.nom LIKE :search OR p.email LIKE :search')
+            $qb->andWhere('p.prenom LIKE :search OR p.nom LIKE :search OR p.email LIKE :search OR LOWER(p.numeroSecu) LIKE :search OR p.telephone LIKE :search')
                ->setParameter('search', '%' . $search . '%');
+        }
+
+        // Filtrer par genre
+        if ($genre) {
+            $qb->andWhere('p.genre = :genre')
+               ->setParameter('genre', $genre);
+        }
+
+        // Filtrer par utilisateur connecté (pour les stagiaires)
+        if ($user) {
+            $qb->andWhere('p.createdBy = :user')
+               ->setParameter('user', $user);
+        }
+
+        // Filtrer par couverture manquante
+        if ($couverture && strtoupper($couverture) === 'MANQUANTE') {
+            $qb->leftJoin('p.couvertures', 'c_miss')
+               ->andWhere('c_miss.id IS NULL');
+        }
+
+        if ($statut) {
+            $qb->andWhere('p.statut = :statut')
+               ->setParameter('statut', $statut->value);
+        }
+
+        // Filtre par date de création (intervalle)
+        if (!empty($dateFrom)) {
+            $from = new \DateTime($dateFrom);
+            $qb->andWhere('p.createdAt >= :date_from')
+               ->setParameter('date_from', $from->setTime(0, 0, 0));
+        }
+
+        if (!empty($dateTo)) {
+            $to = new \DateTime($dateTo);
+            $qb->andWhere('p.createdAt <= :date_to')
+               ->setParameter('date_to', $to->setTime(23, 59, 59));
         }
 
         return $qb->getQuery()->getSingleScalarResult();
@@ -101,7 +207,7 @@ class PatientRepository extends ServiceEntityRepository
             ])
             ->getQuery()
             ->getResult();
-            
+
         return new ArrayCollection($results);
     }
 
@@ -189,7 +295,7 @@ class PatientRepository extends ServiceEntityRepository
     public function search(string $query, array $filters = [], int $limit = 10, int $offset = 0): array
     {
         $qb = $this->createQueryBuilder('p');
-        
+
         // Recherche sur les champs principaux
         $qb->where('(
             LOWER(p.nom) LIKE :query OR 
@@ -233,7 +339,7 @@ class PatientRepository extends ServiceEntityRepository
     {
         $qb = $this->createQueryBuilder('p')
             ->select('COUNT(p.id)');
-        
+
         // Même logique de recherche que dans search()
         $qb->where('(
             LOWER(p.nom) LIKE :query OR 
@@ -274,7 +380,9 @@ class PatientRepository extends ServiceEntityRepository
             ->where('(
                 LOWER(p.nom) LIKE :query OR 
                 LOWER(p.prenom) LIKE :query OR 
-                LOWER(p.email) LIKE :query
+                LOWER(p.email) LIKE :query OR
+                LOWER(p.numeroSecu) LIKE :query OR
+                LOWER(p.telephone) LIKE :query
             )')
             ->setParameter('query', '%' . strtolower($query) . '%')
             ->orderBy('p.nom', 'ASC')
@@ -282,6 +390,100 @@ class PatientRepository extends ServiceEntityRepository
             ->setMaxResults($limit)
             ->getQuery()
             ->getResult();
+    }
+
+    /**
+     * Patients créés par des utilisateurs ayant un primaryRole donné (ex: ROLE_STAGIAIRE).
+     *
+     * @return array{items: Patient[], total: int}
+     */
+    public function findByCreatorsPrimaryRole(string $primaryRole, int $page = 1, int $perPage = 25): array
+    {
+        $page = max(1, $page);
+        $perPage = max(1, min(100, $perPage));
+
+        $qb = $this->createQueryBuilder('p')
+            ->leftJoin('p.createdBy', 'u')
+            ->addSelect('u')
+            ->andWhere('u.primaryRole = :role')
+            ->setParameter('role', $primaryRole)
+            ->orderBy('p.createdAt', 'DESC')
+            ->setFirstResult(($page - 1) * $perPage)
+            ->setMaxResults($perPage);
+
+        $paginator = new Paginator($qb->getQuery(), fetchJoinCollection: false);
+        $items = [];
+        foreach ($paginator as $row) {
+            $items[] = $row;
+        }
+
+        return [
+            'items' => $items,
+            'total' => count($paginator),
+        ];
+    }
+
+    /**
+     * Variante de findByCreatorsPrimaryRole avec recherche texte + filtre dates.
+     *
+     * @return array{items: Patient[], total: int}
+     */
+    public function searchByCreatorsPrimaryRole(
+        string $primaryRole,
+        ?string $search = null,
+        ?string $dateFrom = null,
+        ?string $dateTo = null,
+        int $page = 1,
+        int $perPage = 25
+    ): array {
+        $page = max(1, $page);
+        $perPage = max(1, min(100, $perPage));
+
+        $qb = $this->createQueryBuilder('p')
+            ->leftJoin('p.createdBy', 'u')
+            ->addSelect('u')
+            ->andWhere('u.primaryRole = :role')
+            ->setParameter('role', $primaryRole)
+            ->orderBy('p.createdAt', 'DESC')
+            ->setFirstResult(($page - 1) * $perPage)
+            ->setMaxResults($perPage);
+
+        if ($search = trim((string) $search)) {
+            $search = mb_strtolower($search);
+            $qb->andWhere('
+                LOWER(p.nom) LIKE :q OR
+                LOWER(p.prenom) LIKE :q OR
+                LOWER(p.email) LIKE :q OR
+                LOWER(p.ville) LIKE :q OR
+                p.telephone LIKE :qTel OR
+                LOWER(p.numeroSecu) LIKE :q
+            ')
+               ->setParameter('q', '%' . $search . '%')
+               ->setParameter('qTel', '%' . $search . '%');
+        }
+
+        if (!empty($dateFrom)) {
+            $from = new \DateTime($dateFrom);
+            $qb->andWhere('p.createdAt >= :date_from')
+               ->setParameter('date_from', $from->setTime(0, 0, 0));
+        }
+
+        if (!empty($dateTo)) {
+            $to = new \DateTime($dateTo);
+            $qb->andWhere('p.createdAt <= :date_to')
+               ->setParameter('date_to', $to->setTime(23, 59, 59));
+        }
+
+        $paginator = new Paginator($qb->getQuery(), fetchJoinCollection: false);
+        $items = [];
+        foreach ($paginator as $row) {
+            $items[] = $row;
+        }
+
+        return [
+            'items' => $items,
+            'total' => count($paginator),
+        ];
     }
 
     /**

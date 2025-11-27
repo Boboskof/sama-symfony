@@ -14,7 +14,7 @@ final class Version20251020105258 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'Ajout du champ reminder_sent et updated_at à la table rendez_vous pour le système de rappels automatiques';
     }
 
     public function up(Schema $schema): void

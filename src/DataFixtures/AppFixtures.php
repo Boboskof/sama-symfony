@@ -11,8 +11,10 @@ use App\Entity\Mutuelle;
 use App\Enum\TypeStagiaire;
 use App\Enum\StatutRendezVous;
 use App\Enum\TypeDocument;
+use App\Enum\Genre;
 use App\Enum\TypeCommunication;
 use App\Enum\CanalCommunication;
+use App\Enum\StatutPatient;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Persistence\ObjectManager;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -64,26 +66,31 @@ class AppFixtures extends Fixture
     {
         // Les rôles sont maintenant stockés en JSON dans l'entité User
 
-        // Créer l'utilisateur admin
-        $admin = new User();
-        $admin->setEmail('admin@fake.com')
-            ->setPrenom('Admin')
-            ->setNom('SAMA')
-            ->setPassword($this->hasher->hashPassword($admin, 'admin123'))
-            ->setRoles(['ROLE_ADMIN', 'ROLE_USER'])
-            ->setPrimaryRole('ROLE_ADMIN');
-            
-        $em->persist($admin);
+        // Créer l'utilisateur admin si absent
+        $admin = $em->getRepository(User::class)->findOneBy(['email' => 'admin@fake.com']);
+        if (!$admin) {
+            $admin = new User();
+            $admin->setEmail('admin@fake.com')
+                ->setPrenom('Admin')
+                ->setNom('SAMA')
+                ->setPassword($this->hasher->hashPassword($admin, 'admin123'))
+                ->setRoles(['ROLE_ADMIN', 'ROLE_USER'])
+                ->setPrimaryRole('ROLE_ADMIN');
+            $em->persist($admin);
+        }
 
-        // Créer un utilisateur formateur par défaut
-        $formateur = new User();
-        $formateur->setEmail('formateur@fake.com')
-            ->setPrenom('Paul')
-            ->setNom('Formateur')
-            ->setPassword($this->hasher->hashPassword($formateur, 'formateur123'))
-            ->setRoles(['ROLE_FORMATEUR', 'ROLE_USER'])
-            ->setPrimaryRole('ROLE_FORMATEUR');
-        $em->persist($formateur);
+        // Créer un utilisateur formateur par défaut si absent
+        $formateur = $em->getRepository(User::class)->findOneBy(['email' => 'formateur@fake.com']);
+        if (!$formateur) {
+            $formateur = new User();
+            $formateur->setEmail('formateur@fake.com')
+                ->setPrenom('Paul')
+                ->setNom('Formateur')
+                ->setPassword($this->hasher->hashPassword($formateur, 'formateur123'))
+                ->setRoles(['ROLE_FORMATEUR', 'ROLE_USER'])
+                ->setPrimaryRole('ROLE_FORMATEUR');
+            $em->persist($formateur);
+        }
 
         // Créer des patients de test
         $patients = $this->createSamplePatients($em, $admin);
@@ -102,6 +109,9 @@ class AppFixtures extends Fixture
 
         // Créer des utilisateurs stagiaires
         $this->createStagiaireFixtures($em);
+
+        // Ajouter des médecins supplémentaires
+        $this->createMedecinsFixtures($em, $admin);
 
         $em->flush();
     }
@@ -123,6 +133,7 @@ class AppFixtures extends Fixture
             [
                 'nom' => 'Dupont',
                 'prenom' => 'Jean',
+                'genre' => Genre::Mr,
                 'dateNaissance' => new \DateTime('1985-03-15'),
                 'numeroSecu' => '1 85 03 75 123 456 78',
                 'telephone' => '06 12 34 56 78',
@@ -130,11 +141,13 @@ class AppFixtures extends Fixture
                 'adresse' => '123 rue de la Paix',
                 'codePostal' => '75001',
                 'ville' => 'Paris',
-                'notes' => 'Patient régulier, allergie aux pénicillines'
+                'notes' => 'Patient régulier, allergie aux pénicillines',
+                'statut' => StatutPatient::ACTIF
             ],
             [
                 'nom' => 'Martin',
                 'prenom' => 'Marie',
+                'genre' => Genre::Mme,
                 'dateNaissance' => new \DateTime('1992-07-22'),
                 'numeroSecu' => '2 92 07 75 987 654 32',
                 'telephone' => '06 98 76 54 32',
@@ -142,11 +155,13 @@ class AppFixtures extends Fixture
                 'adresse' => '456 avenue des Champs',
                 'codePostal' => '75008',
                 'ville' => 'Paris',
-                'notes' => 'Suivi gynécologique'
+                'notes' => 'Suivi gynécologique',
+                'statut' => StatutPatient::ACTIF
             ],
             [
                 'nom' => 'Bernard',
                 'prenom' => 'Pierre',
+                'genre' => Genre::Mr,
                 'dateNaissance' => new \DateTime('1978-11-08'),
                 'numeroSecu' => '1 78 11 75 555 123 45',
                 'telephone' => '06 55 44 33 22',
@@ -154,11 +169,13 @@ class AppFixtures extends Fixture
                 'adresse' => '789 boulevard Saint-Germain',
                 'codePostal' => '75006',
                 'ville' => 'Paris',
-                'notes' => 'Hypertension artérielle'
+                'notes' => 'Hypertension artérielle',
+                'statut' => StatutPatient::ACTIF
             ],
             [
                 'nom' => 'Dubois',
                 'prenom' => 'Sophie',
+                'genre' => Genre::Mme,
                 'dateNaissance' => new \DateTime('1995-04-12'),
                 'numeroSecu' => '2 95 04 75 777 888 99',
                 'telephone' => '06 77 88 99 00',
@@ -166,11 +183,13 @@ class AppFixtures extends Fixture
                 'adresse' => '321 rue de Rivoli',
                 'codePostal' => '75004',
                 'ville' => 'Paris',
-                'notes' => 'Consultation dermatologique'
+                'notes' => 'Consultation dermatologique',
+                'statut' => StatutPatient::DECEDE
             ],
             [
                 'nom' => 'Leroy',
                 'prenom' => 'Thomas',
+                'genre' => Genre::Mr,
                 'dateNaissance' => new \DateTime('1988-09-30'),
                 'numeroSecu' => '1 88 09 75 111 222 33',
                 'telephone' => '06 11 22 33 44',
@@ -178,15 +197,20 @@ class AppFixtures extends Fixture
                 'adresse' => '654 place de la République',
                 'codePostal' => '75011',
                 'ville' => 'Paris',
-                'notes' => 'Sportif, suivi cardiologique'
+                'notes' => 'Sportif, suivi cardiologique',
+                'statut' => StatutPatient::ACTIF
             ]
         ];
 
         $createdPatients = [];
         foreach ($patients as $patientData) {
+            $normalizedSecu = preg_replace('/\s+/', '', $patientData['numeroSecu']);
+            $existing = $em->getRepository(Patient::class)->findOneBy(['numeroSecu' => $normalizedSecu]);
+            if ($existing) { $createdPatients[] = $existing; continue; }
             $patient = new Patient();
             $patient->setNom($patientData['nom'])
                 ->setPrenom($patientData['prenom'])
+                ->setGenre($patientData['genre'])
                 ->setDateNaissance($patientData['dateNaissance'])
                 ->setNumeroSecu($patientData['numeroSecu'])
                 ->setTelephone($patientData['telephone'])
@@ -194,7 +218,8 @@ class AppFixtures extends Fixture
                 ->setAdresseL1($patientData['adresse'])
                 ->setCodePostal($patientData['codePostal'])
                 ->setVille($patientData['ville'])
-                ->setNotes($patientData['notes'])
+                ->setNotes(is_array($patientData['notes']) ? $patientData['notes'] : ($patientData['notes'] ? ['texte' => $patientData['notes']] : null))
+                ->setStatut($patientData['statut'] ?? StatutPatient::ACTIF)
                 ->setCreatedBy($createdBy);
 
             $em->persist($patient);
@@ -267,7 +292,7 @@ class AppFixtures extends Fixture
                 'patient' => $patients[4], // Thomas Leroy
                 'start_at' => new \DateTime('-1 day 10:00'),
                 'end_at' => new \DateTime('-1 day 10:30'),
-                'statut' => StatutRendezVous::TERMINE,
+                'statut' => StatutRendezVous::CONFIRME,
                 'motif' => 'Bilan sportif',
                 'lieu' => 'Cabinet principal'
             ],
@@ -440,6 +465,9 @@ class AppFixtures extends Fixture
         ];
 
         foreach ($templates as $templateData) {
+            $exists = $em->getRepository(Notification::class)->findOneBy(['code' => $templateData['code']]);
+            if ($exists) { continue; }
+
             $template = new Notification();
             $template->setCode($templateData['code'])
                 ->setLibelle($templateData['libelle'])
@@ -578,6 +606,9 @@ class AppFixtures extends Fixture
         ];
 
         foreach ($stagiaires as $stagiaireData) {
+            $exists = $em->getRepository(User::class)->findOneBy(['email' => $stagiaireData['email']]);
+            if ($exists) { continue; }
+
             $stagiaire = new User();
             $stagiaire->setEmail($stagiaireData['email'])
                 ->setPrenom($stagiaireData['prenom'])
@@ -589,6 +620,44 @@ class AppFixtures extends Fixture
                 ->setPrimaryRole('ROLE_STAGIAIRE');
 
             $em->persist($stagiaire);
+        }
+    }
+
+    /**
+     * Ajouter des médecins supplémentaires
+     *
+     * Cette méthode privée crée des médecins supplémentaires pour tester
+     * les fonctionnalités de gestion des médecins.
+     *
+     * @param ObjectManager $em Gestionnaire d'entités Doctrine
+     * @param User $createdBy Utilisateur créateur des médecins
+     *
+     * @return void
+     */
+    private function createMedecinsFixtures(ObjectManager $em, User $createdBy): void
+    {
+        $medecins = [
+            // 2 généralistes
+            ['nom' => 'Girard', 'prenom' => 'Luc', 'specialite' => 'Généraliste', 'email' => 'luc.girard@cabinet.local', 'phone' => '0140000001'],
+            ['nom' => 'Marchand', 'prenom' => 'Claire', 'specialite' => 'Généraliste', 'email' => 'claire.marchand@cabinet.local', 'phone' => '0140000002'],
+            // 2 spécialistes
+            ['nom' => 'Renard', 'prenom' => 'Hugo', 'specialite' => 'Cardiologie', 'email' => 'hugo.renard@cabinet.local', 'phone' => '0140000003'],
+            ['nom' => 'Perrin', 'prenom' => 'Elise', 'specialite' => 'Dermatologie', 'email' => 'elise.perrin@cabinet.local', 'phone' => '0140000004'],
+            // +2 spécialistes supplémentaires
+            ['nom' => 'Dubreuil', 'prenom' => 'Nina', 'specialite' => 'Neurologie', 'email' => 'nina.dubreuil@cabinet.local', 'phone' => '0140000005'],
+            ['nom' => 'Lambert', 'prenom' => 'Olivier', 'specialite' => 'Rhumatologie', 'email' => 'olivier.lambert@cabinet.local', 'phone' => '0140000006'],
+        ];
+
+        foreach ($medecins as $m) {
+            $medecin = new \App\Entity\Medecin();
+            $medecin->setNom($m['nom'])
+                ->setPrenom($m['prenom'])
+                ->setSpecialite($m['specialite'])
+                ->setEmailPro($m['email'])
+                ->setPhonePro($m['phone']);
+            // createdBy si nécessaire
+            // $medecin->setCreatedBy($createdBy);
+            $em->persist($medecin);
         }
     }
 }

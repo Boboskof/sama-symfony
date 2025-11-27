@@ -17,6 +17,7 @@
 #     }
 
 parameters:
+    audit.enabled: true
     audit.capture_2xx_enabled: false
     audit.capture_2xx_routes: []
     audit.max_body_size: 5000
@@ -35,17 +36,45 @@ services:
             - '../src/Entity/'
             - '../src/Kernel.php'
 
+    # Extension API Platform pour restreindre les patients au stagiaire connecté
+    App\Api\Extension\PatientOwnedByUserExtension:
+        tags:
+            - { name: 'api_platform.doctrine.orm.query_extension.collection' }
+            - { name: 'api_platform.doctrine.orm.query_extension.item' }
+
+    # Extension API Platform pour restreindre les documents au stagiaire connecté
+    App\Api\Extension\DocumentOwnedByUserExtension:
+        tags:
+            - { name: 'api_platform.doctrine.orm.query_extension.collection' }
+            - { name: 'api_platform.doctrine.orm.query_extension.item' }
+    
+    # Scheduler pour le nettoyage automatique des logs d'audit
+    # (enregistré automatiquement via l'attribut AsSchedule)
+    
+    # App\Api\Extension\CommunicationStatusExtension:
+    #     tags:
+    #         - { name: 'api_platform.doctrine.orm.query_extension.collection' }
+
+    # Contrôleur pour les documents de l'utilisateur connecté (utilisé par API Platform)
+    App\Controller\MyDocumentsController:
+        public: true
+
+
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
 
-    # Configuration du service de notification
-    App\Service\NotificationService:
-        arguments:
-            $sandboxMode: true  # Mode sandbox activé par défaut
-            $sandboxEmail: 'test@sama.local'  # Email de test
     
+    # Configuration du buffer d'audit (service partagé, simple et léger)
+    App\Service\AuditBuffer:
+        public: true
+
+    # Configuration du subscriber pour vider le buffer d'audit (utilise DBAL directement)
+    App\EventSubscriber\KernelTerminateSubscriber: ~
+
     # Configuration du listener d'audit Doctrine
     App\EventListener\DoctrineAuditListener:
+        arguments:
+            $auditEnabled: '%audit.enabled%'
         tags:
             - { name: doctrine.event_listener, event: postPersist, method: postPersist }
             - { name: doctrine.event_listener, event: postUpdate, method: postUpdate }
@@ -53,17 +82,28 @@ services:
         public: true
 
     # Configuration du listener d'audit HTTP/sécurité
-    App\EventListener\AuditListener:
-        arguments:
-            $capture2xxEnabled: '%audit.capture_2xx_enabled%'
-            $capture2xxRoutes: '%audit.capture_2xx_routes%'
-            $maxBodySize: '%audit.max_body_size%'
+    App\EventListener\AuditListener: ~
     
     # Configuration du service d'audit (public pour les tests)
     App\Service\AuditService:
         public: true
 
-    # CORS listener for preflight requests
-    App\EventListener\CorsListener:
+    # Listener pour personnaliser la réponse JWT (format token) et logger les connexions
+    App\EventListener\JWTAuthenticationSuccessListener:
         tags:
-            - { name: kernel.event_listener, event: kernel.request, priority: 1000 }
+            - { name: kernel.event_listener, event: lexik_jwt_authentication.on_authentication_success, method: onAuthenticationSuccessResponse }
+
+    # Listener pour logger les échecs de connexion
+    App\EventListener\JWTAuthenticationFailureListener:
+        tags:
+            - { name: kernel.event_listener, event: lexik_jwt_authentication.on_authentication_failure, method: onAuthenticationFailureResponse }
+
+    # Listener pour logger les déconnexions
+    App\EventListener\LogoutListener: ~
+
+    # Service de réinitialisation de mot de passe
+    App\Service\PasswordResetService:
+        arguments:
+            $frontendUrl: '%env(FRONTEND_URL)%'
+            $fromEmail: '%env(MAILER_FROM)%'
+

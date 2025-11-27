@@ -16,31 +16,6 @@ class DocumentRepository extends ServiceEntityRepository
         parent::__construct($registry, Document::class);
     }
 
-    //    /**
-    //     * @return Document[] Returns an array of Document objects
-    //     */
-    //    public function findByExampleField($value): array
-    //    {
-    //        return $this->createQueryBuilder('d')
-    //            ->andWhere('d.exampleField = :val')
-    //            ->setParameter('val', $value)
-    //            ->orderBy('d.id', 'ASC')
-    //            ->setMaxResults(10)
-    //            ->getQuery()
-    //            ->getResult()
-    //        ;
-    //    }
-
-    //    public function findOneBySomeField($value): ?Document
-    //    {
-    //        return $this->createQueryBuilder('d')
-    //            ->andWhere('d.exampleField = :val')
-    //            ->setParameter('val', $value)
-    //            ->getQuery()
-    //            ->getOneOrNullResult()
-    //        ;
-    //    }
-
     /**
      * Rechercher des documents avec une requête globale
      *
@@ -56,7 +31,7 @@ class DocumentRepository extends ServiceEntityRepository
         $qb = $this->createQueryBuilder('d')
             ->leftJoin('d.patient', 'p')
             ->addSelect('p');
-        
+
         // Recherche sur les champs principaux
         $qb->where('(
             LOWER(d.originalName) LIKE :query OR 
@@ -103,7 +78,7 @@ class DocumentRepository extends ServiceEntityRepository
         $qb = $this->createQueryBuilder('d')
             ->select('COUNT(d.id)')
             ->leftJoin('d.patient', 'p');
-        
+
         // Même logique de recherche que dans search()
         $qb->where('(
             LOWER(d.originalName) LIKE :query OR 

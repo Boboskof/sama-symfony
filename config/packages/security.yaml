@@ -17,6 +17,9 @@ security:
     login:
       pattern: ^/api/login_check
       stateless: true
+      login_throttling:
+        max_attempts: 5
+        interval: '15 minutes'
       json_login:
         check_path: /api/login_check
         username_path: email
@@ -29,27 +32,31 @@ security:
       stateless: true
       provider: app_user_provider
       jwt: ~   # LexikJWT Authenticator
+      # Autoriser les requêtes OPTIONS (preflight CORS) sans authentification
+      entry_point: null
 
   access_control:
-    # 1) Préflight CORS
-    - { path: ^/, roles: PUBLIC_ACCESS, methods: [OPTIONS] }
+    # 1) Autoriser les pré-flight CORS (doit être en premier)
+    - { path: ^/api, roles: PUBLIC_ACCESS, methods: [OPTIONS] }
 
     # 2) Auth publique
     - { path: ^/api/login_check, roles: PUBLIC_ACCESS }
 
-    # 3) Docs API Platform (lecture publique)
+    # 3) Réinitialisation de mot de passe (publique)
+    - { path: ^/api/password/forgot, roles: PUBLIC_ACCESS }
+    - { path: ^/api/password/reset, roles: PUBLIC_ACCESS }
+    - { path: ^/api/password/verify, roles: PUBLIC_ACCESS }
+
+    # 4) Docs API Platform (lecture publique)
     - { path: ^/api/docs(\.json(ld)?)?$, roles: PUBLIC_ACCESS }
 
-    # 4) Endpoints de test (DEV ONLY)
-    - { path: ^/api/test, roles: PUBLIC_ACCESS }
-    - { path: ^/api/auth/public-test, roles: PUBLIC_ACCESS }
-
-    # 5) Zones par rôle (admin > formateur > stagiaire)
+    # 4) Zones par rôle (admin > formateur > stagiaire)
     - { path: ^/api/admin, roles: ROLE_ADMIN }
     - { path: ^/api/formateur, roles: ROLE_FORMATEUR }
     - { path: ^/api/stagiaire, roles: ROLE_STAGIAIRE }
+    - { path: ^/api/me, roles: IS_AUTHENTICATED_FULLY }
 
-    # 6) Le reste de l'API protégé
+    # 5) Le reste de l'API protégé
     - { path: ^/api, roles: IS_AUTHENTICATED_FULLY }
 
   role_hierarchy:

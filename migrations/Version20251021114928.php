@@ -14,7 +14,7 @@ final class Version20251021114928 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'Suppression du champ type de la table couvertures et mise à jour de l\'index unique';
     }
 
     public function up(Schema $schema): void

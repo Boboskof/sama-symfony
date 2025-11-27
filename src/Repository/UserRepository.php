@@ -1,14 +1,15 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Repository;
 
 use App\Entity\User;
-use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
-use Symfony\Component\Security\Core\User\PasswordUpgraderInterface;
-use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Security\Core\Exception\UnsupportedUserException;
+use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
+use Symfony\Component\Security\Core\User\PasswordUpgraderInterface;
 
 /**
  * @extends ServiceEntityRepository<User>
@@ -28,18 +29,20 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
     /** Persiste une entité (optionnellement flush) */
     public function save(User $entity, bool $flush = false): void
     {
-        $this->_em->persist($entity);
+        $em = $this->getEntityManager();
+        $em->persist($entity);
         if ($flush) {
-            $this->_em->flush();
+            $em->flush();
         }
     }
 
     /** Supprime une entité (optionnellement flush) */
     public function remove(User $entity, bool $flush = false): void
     {
-        $this->_em->remove($entity);
+        $em = $this->getEntityManager();
+        $em->remove($entity);
         if ($flush) {
-            $this->_em->flush();
+            $em->flush();
         }
     }
 
@@ -90,7 +93,7 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
 
     /**
      * Trouve les utilisateurs avec filtres
-     * 
+     *
      * @param string $search Terme de recherche
      * @param string $role Rôle à filtrer
      * @param string $typeStagiaire Type de stagiaire à filtrer
@@ -101,22 +104,22 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
     public function findWithFilters(string $search = '', string $role = '', string $typeStagiaire = '', int $page = 1, int $limit = 20): array
     {
         $qb = $this->createQueryBuilder('u');
-        
-        if ($search) {
+
+        if (!empty($search)) {
             $qb->andWhere('u.prenom LIKE :search OR u.nom LIKE :search OR u.email LIKE :search')
                ->setParameter('search', '%' . $search . '%');
         }
-        
-        if ($role) {
+
+        if (!empty($role)) {
             $qb->andWhere('u.primaryRole = :role')
                ->setParameter('role', $role);
         }
-        
-        if ($typeStagiaire) {
+
+        if (!empty($typeStagiaire)) {
             $qb->andWhere('u.typeStagiaire = :typeStagiaire')
                ->setParameter('typeStagiaire', $typeStagiaire);
         }
-        
+
         return $qb->orderBy('u.createdAt', 'DESC')
                   ->setFirstResult(($page - 1) * $limit)
                   ->setMaxResults($limit)
@@ -126,7 +129,7 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
 
     /**
      * Compte les utilisateurs avec filtres
-     * 
+     *
      * @param string $search Terme de recherche
      * @param string $role Rôle à filtrer
      * @param string $typeStagiaire Type de stagiaire à filtrer
@@ -136,22 +139,22 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
     {
         $qb = $this->createQueryBuilder('u')
                   ->select('COUNT(u.id)');
-        
-        if ($search) {
+
+        if (!empty($search)) {
             $qb->andWhere('u.prenom LIKE :search OR u.nom LIKE :search OR u.email LIKE :search')
                ->setParameter('search', '%' . $search . '%');
         }
-        
-        if ($role) {
+
+        if (!empty($role)) {
             $qb->andWhere('u.primaryRole = :role')
                ->setParameter('role', $role);
         }
-        
-        if ($typeStagiaire) {
+
+        if (!empty($typeStagiaire)) {
             $qb->andWhere('u.typeStagiaire = :typeStagiaire')
                ->setParameter('typeStagiaire', $typeStagiaire);
         }
-        
+
         return (int) $qb->getQuery()->getSingleScalarResult();
     }
 

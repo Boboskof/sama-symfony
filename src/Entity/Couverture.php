@@ -2,24 +2,29 @@
 
 namespace App\Entity;
 
-use Doctrine\ORM\Mapping as ORM;
-use Symfony\Component\Uid\Uuid;
-use ApiPlatform\Metadata\ApiResource;
-use ApiPlatform\Metadata\ApiFilter;
-use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
-use ApiPlatform\Doctrine\Orm\Filter\OrderFilter;
-use ApiPlatform\Doctrine\Orm\Filter\DateFilter;
 use ApiPlatform\Doctrine\Orm\Filter\BooleanFilter;
+use ApiPlatform\Doctrine\Orm\Filter\DateFilter;
+use ApiPlatform\Doctrine\Orm\Filter\OrderFilter;
+use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
+use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\ApiResource;
+use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Annotation\Groups;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * Entité Couverture - Gestion des couvertures sociales des patients
- * 
- * Cette entité représente les couvertures sociales (mutuelles, assurances)
- * des patients. Elle lie un patient à une mutuelle avec un numéro d'adhérent
- * et des dates de validité. Chaque patient peut avoir plusieurs couvertures
- * (AMO + AMC par exemple).
- * 
+ *
+ * Rôle:
+ * - Lie un patient à une mutuelle (obligatoires tous deux) avec un numéro
+ *   d'adhérent et des dates de validité.
+ * - Un patient peut avoir plusieurs couvertures (ex: AMO + AMC).
+ *
+ * Notes:
+ * - Les associations `patient` et `mutuelle` sont non-nullables au niveau
+ *   base de données; la dissociation nécessite soit suppression soit
+ *   réaffectation.
+ *
  * @author Borys web5
  * @version 1.0
  */
@@ -84,24 +89,126 @@ class Couverture
     private bool $valide = true;
 
     // Getters/setters
-    public function getId(): ?Uuid { return $this->id; }
+    public function getId(): ?Uuid
+    {
+        return $this->id;
+    }
 
-    public function getPatient(): Patient { return $this->patient; }
-    public function setPatient(?Patient $patient): self { $this->patient = $patient; return $this; }
+    public function getPatient(): Patient
+    {
+        return $this->patient;
+    }
+    public function setPatient(?Patient $patient): self
+    {
+        $this->patient = $patient;
+        return $this;
+    }
 
-    public function getMutuelle(): Mutuelle { return $this->mutuelle; }
-    public function setMutuelle(Mutuelle $mutuelle): self { $this->mutuelle = $mutuelle; return $this; }
+    public function getMutuelle(): Mutuelle
+    {
+        return $this->mutuelle;
+    }
+    public function setMutuelle(Mutuelle $mutuelle): self
+    {
+        $this->mutuelle = $mutuelle;
+        return $this;
+    }
 
-    public function getNumeroAdherent(): string { return $this->numeroAdherent; }
-    public function setNumeroAdherent(string $numeroAdherent): self { $this->numeroAdherent = $numeroAdherent; return $this; }
+    public function getNumeroAdherent(): string
+    {
+        return $this->numeroAdherent;
+    }
+    public function setNumeroAdherent(string $numeroAdherent): self
+    {
+        $this->numeroAdherent = $numeroAdherent;
+        return $this;
+    }
 
-    public function getDateDebut(): ?\DateTimeInterface { return $this->dateDebut; }
-    public function setDateDebut(?\DateTimeInterface $dateDebut): self { $this->dateDebut = $dateDebut; return $this; }
+    public function getDateDebut(): ?\DateTimeInterface
+    {
+        return $this->dateDebut;
+    }
+    public function setDateDebut(?\DateTimeInterface $dateDebut): self
+    {
+        $this->dateDebut = $dateDebut;
+        return $this;
+    }
 
-    public function getDateFin(): ?\DateTimeInterface { return $this->dateFin; }
-    public function setDateFin(?\DateTimeInterface $dateFin): self { $this->dateFin = $dateFin; return $this; }
+    public function getDateFin(): ?\DateTimeInterface
+    {
+        return $this->dateFin;
+    }
+    public function setDateFin(?\DateTimeInterface $dateFin): self
+    {
+        $this->dateFin = $dateFin;
+        return $this;
+    }
 
-    public function isValide(): bool { return $this->valide; }
-    public function setValide(bool $valide): self { $this->valide = $valide; return $this; }
+    public function isValide(): bool
+    {
+        return $this->valide;
+    }
+    public function setValide(bool $valide): self
+    {
+        $this->valide = $valide;
+        return $this;
+    }
+
+    /**
+     * Calcule le statut de validité en temps réel basé sur les dates
+     *
+     * @return bool True si la couverture est valide, false sinon
+     */
+    public function isCurrentlyValid(): bool
+    {
+        $today = new \DateTime();
+
+        // Si pas de date de début, considérer comme valide
+        if (!$this->dateDebut) {
+            return true;
+        }
+
+        // Si pas encore commencée, invalide
+        if ($this->dateDebut > $today) {
+            return false;
+        }
+
+        // Si pas de date de fin, considérer comme valide
+        if (!$this->dateFin) {
+            return true;
+        }
+
+        // Si expirée, invalide
+        if ($this->dateFin < $today) {
+            return false;
+        }
+
+        // Sinon, valide
+        return true;
+    }
+
+    /**
+     * Retourne le statut textuel de la couverture
+     *
+     * @return string Statut de la couverture (VALIDE, EXPIRÉE, FUTURE)
+     */
+    public function getStatusText(): string
+    {
+        $today = new \DateTime();
+
+        if (!$this->dateDebut) {
+            return 'VALIDE';
+        }
+
+        if ($this->dateDebut > $today) {
+            return 'FUTURE';
+        }
+
+        if ($this->dateFin && $this->dateFin < $today) {
+            return 'EXPIRÉE';
+        }
+
+        return 'VALIDE';
+    }
 
 }

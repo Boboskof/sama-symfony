@@ -14,7 +14,7 @@ final class Version20251023130142 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'Ajout des champs created_by_id et user_created à la table mutuelles pour tracer la création';
     }
 
     public function up(Schema $schema): void

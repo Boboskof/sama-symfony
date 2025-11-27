@@ -14,7 +14,7 @@ final class Version20251021141221 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'Ajout des champs type_stagiaire et section à la table users pour gérer les stagiaires';
     }
 
     public function up(Schema $schema): void

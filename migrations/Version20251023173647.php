@@ -14,7 +14,7 @@ final class Version20251023173647 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return '';
+        return 'Suppression de la relation mutuelle_id de la table patients (retour en arrière)';
     }
 
     public function up(Schema $schema): void
